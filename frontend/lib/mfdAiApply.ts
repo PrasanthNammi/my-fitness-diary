@@ -7,6 +7,8 @@ import { nutrientsFor } from '../domain/nutrition';
 import type { Card, Ex, FoodLine } from '../domain/mfdAi';
 import type { ExerciseBlock, Food, PortionUnit, Routine, Workout } from '../domain/types';
 import { uid } from './format';
+import { dishFood, firstPrep, searchDishes } from '../domain/indianFoods';
+import { dishesNow } from './indianFoods';
 
 const norm = (x: string) => x.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const words = (x: string) => new Set(norm(x).split(' ').filter((w) => w.length > 1));
@@ -54,10 +56,23 @@ export function matchFood(l: FoodLine): FoodLine {
     const s = norm(f.name) === norm(l.name) ? 1 : Math.max(similar(f.name, l.name), want.length && want.every((w) => name.has(w)) ? 0.6 : 0);
     return { f, s, recent };
   }).filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s || a.recent - b.recent).slice(0, 4);
-  if (!scored.length) return l;
+  if (!scored.length) return matchDish(l);
   const options = scored.map((x) => x.f), best = scored[0]!;
   const line: FoodLine = { ...l, options: options.length > 1 || best.s < 0.75 ? options : undefined, estimate: l };
-  return best.s >= 0.75 ? withOwnFood(line, best.f) : line;
+  return best.s >= 0.75 ? withOwnFood(line, best.f) : matchDish(line);
+}
+
+/** An Indian dish the person hasn't logged before: Katori's values (home version) for the same amount, when the
+ *  name is the dish or one of its other names. Gemini's estimate stays otherwise. */
+function matchDish(l: FoodLine): FoodLine {
+  const d = searchDishes(dishesNow(), l.name, 3).find((x) => [x.name, ...x.aliases].some((n) => norm(n) === norm(l.name)) || similar(x.name, l.name) >= 0.75);
+  const food = d ? dishFood(d, firstPrep(d)) : null;
+  if (!d || !food) return l;
+  // Values per unit from Katori's per-100 g; a unit Gemini didn't weigh uses the dish's own unit weight.
+  const base = { ...(l.estimate ?? l) };
+  const grams = base.unit === 'g' || base.unit === 'ml' ? 1 : base.grams > 0 ? base.grams : food.servingSize ?? 100;
+  const k = grams / 100;
+  return { ...base, name: d.name, grams, kcal: food.kcal * k, p: food.protein * k, c: food.carbs * k, f: food.fat * k, source: 'katori', food, options: l.options, estimate: base };
 }
 /** The estimate as a diary food (its own snapshot, like every diary entry). */
 function estimateFood(l: FoodLine): { food: Food; amount: number; unit: PortionUnit } {
