@@ -13,7 +13,7 @@ import { loadDishes } from '../../lib/indianFoods';
 import { applyCard, folderNames, resolveCard, withEstimate, withOwnFood, type Applied } from '../../lib/mfdAiApply';
 import { chatDay, deleteAllChats, deleteChat, loadChats, saveChat, type StoredChat } from '../../lib/mfdAiChats';
 import { SwipeRow } from '../../components/SwipeRow';
-import { MEALS, MEAL_LABEL, RESPONSE_EXAMPLE, RESPONSE_SCHEMA, addDays, cardSummary, parseAnswer, systemPrompt, type Card, type Ex, type FoodLine } from '../../domain/mfdAi';
+import { MEALS, MEAL_LABEL, RESPONSE_EXAMPLE, RESPONSE_SCHEMA, addDays, cardSummary, parseAnswer, systemPrompt, type Card, type Ex, type FoodLine, resize, sizeOptions } from '../../domain/mfdAi';
 import type { ISODate, Meal } from '../../domain/types';
 
 type CardState = { card: Card; state: 'ask' | 'added' | 'replaced'; error?: string };
@@ -213,8 +213,25 @@ function Actions({ c, canUndo, onAdd, onUndo, onChange, label = 'Add', done = 'A
   </>;
 }
 
+/** Under a food line (tap its amount): sizes to tap (½ plate, 1 katori …) and the grams, for correcting a photo estimate. */
+function Sizes({ l, onPick }: { l: FoodLine; onPick: (l: FoodLine) => void }) {
+  const liquid = l.unit === 'ml', w = liquid ? 'ml' : 'g', total = Math.round(l.qty * l.grams);
+  const toGrams = (n: number) => { if (Number.isFinite(n) && n > 0 && n <= 5000) onPick(resize(l, w, 1, Math.round(n))); };
+  return <div className="mfdai-sizes">
+    <div className="chips" role="group" aria-label={`${l.name} size`}>
+      {sizeOptions(l).map((o) => <button key={o.label} type="button" className="chip" aria-pressed={o.unit === l.unit && o.qty === l.qty} onClick={() => onPick(resize(l, o.unit, o.grams, o.qty))}>{o.label}<small className="tnum">{Math.round(o.grams * o.qty)} {w}</small></button>)}
+    </div>
+    <div className="mfdai-grams" role="group" aria-label={`${l.name} in ${w}`}>
+      <button type="button" aria-label={`10 ${w} less`} onClick={() => toGrams(Math.max(10, total - 10))}><Minus /></button>
+      <input className="tnum" inputMode="numeric" aria-label={w === 'g' ? 'Grams' : 'Millilitres'} value={total} onFocus={(e) => e.target.select()} onChange={(e) => toGrams(Number(e.target.value.replace(/[^0-9]/g, '')))} /><span>{w}</span>
+      <button type="button" aria-label={`10 ${w} more`} onClick={() => toGrams(total + 10)}><Plus /></button>
+    </div>
+  </div>;
+}
+
 function CardView({ c, canUndo, onEdit, onAdd, onUndo, onChange }: { c: CardState; canUndo: boolean; onEdit: (card: Card) => void; onAdd: () => void; onUndo: () => void; onChange: () => void }) {
   const card = c.card, ask = c.state === 'ask', act = { c, canUndo, onAdd, onUndo, onChange };
+  const [sizing, setSizing] = useState<number | null>(null);
   if (c.state === 'replaced') return <div className="mfdai-card replaced"><span>{card.kind === 'food' ? `${MEAL_LABEL[card.meal]} · ≈ ${r(totals(card.lines).kcal)} kcal` : cardSummary(card).slice(0, 40)}</span><span>Changed</span></div>;
 
   if (card.kind === 'food') {
@@ -237,8 +254,9 @@ function CardView({ c, canUndo, onEdit, onAdd, onUndo, onChange }: { c: CardStat
           <span className={`mfdai-src s-${l.source}`} title={l.source === 'estimate' ? 'Estimated' : l.source === 'katori' ? 'Katori Indian food data' : 'Your food'}>{l.source === 'estimate' ? <Sparkles aria-hidden="true" /> : l.source === 'katori' ? <UtensilsCrossed aria-hidden="true" /> : <Database aria-hidden="true" />}</span>
           <span className="grow"><b>{l.name}</b><span className="tnum">{g ? `${r(l.qty)} ${l.unit}` : `${r(l.qty * l.grams)} g`} · {r(l.qty * l.kcal)} kcal</span></span>
           {ask ? <span className="mfdai-step" role="group" aria-label={`${l.name} amount`}>
-            <button aria-label="Less" onClick={() => setQty(i, -step(l))}><Minus /></button><b className="tnum">{g ? r(l.qty) : l.qty}</b><button aria-label="More" onClick={() => setQty(i, step(l))}><Plus /></button>
+            <button aria-label="Less" onClick={() => setQty(i, -step(l))}><Minus /></button><button className="mfdai-amt tnum" aria-label={`${l.name}: sizes and grams`} aria-expanded={sizing === i} onClick={() => setSizing(sizing === i ? null : i)}>{g ? r(l.qty) : l.qty}</button><button aria-label="More" onClick={() => setQty(i, step(l))}><Plus /></button>
           </span> : <span className="mfdai-qty tnum">{g ? `${r(l.qty)} ${l.unit}` : `${l.qty} ${l.unit}`}</span>}
+          {ask && sizing === i && <Sizes l={l} onPick={(x) => setLine(i, x)} />}
           {ask && l.options?.length ? <div className="mfdai-pick chips" role="group" aria-label={`Which ${l.estimate?.name ?? l.name}?`}>
             {l.options.map((f) => <button key={f.id} type="button" className="chip" aria-pressed={l.food?.id === f.id} onClick={() => setLine(i, withOwnFood(l, f))}><Database aria-hidden="true" />{f.name}</button>)}
             <button type="button" className="chip" aria-pressed={l.source === 'estimate'} onClick={() => setLine(i, withEstimate(l))}><Sparkles aria-hidden="true" />Estimate</button>
