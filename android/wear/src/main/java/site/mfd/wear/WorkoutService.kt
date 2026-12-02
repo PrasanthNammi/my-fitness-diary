@@ -17,6 +17,7 @@ import androidx.health.services.client.HealthServices
 import androidx.health.services.client.data.Availability
 import androidx.health.services.client.data.DataType
 import androidx.health.services.client.data.ExerciseConfig
+import androidx.health.services.client.data.ExerciseEndReason
 import androidx.health.services.client.data.ExerciseLapSummary
 import androidx.health.services.client.data.ExerciseType
 import androidx.health.services.client.data.ExerciseUpdate
@@ -48,6 +49,11 @@ class WorkoutService : LifecycleService() {
     companion object {
         /** Latest heart rate (0 = none yet). */
         val bpm = mutableIntStateOf(0)
+        /** Another app (e.g. Hevy's watch app) took the heart-rate sensor: the watch offers "Take back". */
+        val lost = androidx.compose.runtime.mutableStateOf(false)
+        private var instance: WorkoutService? = null
+        /** Claim the heart rate again (this ends the other app's recording). */
+        fun takeBack() { instance?.let { s -> s.lifecycleScope.launch { s.startHeartRate() } } }
         @Volatile var running = false
             private set
         /** (epoch ms, bpm) for the current workout. */
@@ -84,6 +90,12 @@ class WorkoutService : LifecycleService() {
 
     private val callback = object : ExerciseUpdateCallback {
         override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
+            // Only one app records a workout at a time: whoever starts last wins, the other is ended as "superseded".
+            val st = update.exerciseStateInfo
+            if (st.state.isEnded) {
+                if (st.endReason == ExerciseEndReason.AUTO_END_SUPERSEDED) { lost.value = true; bpm.intValue = 0 }
+                return
+            }
             val points = update.latestMetrics.getData(DataType.HEART_RATE_BPM)
             for (p in points) {
                 val v = p.value.toInt()
@@ -124,6 +136,7 @@ class WorkoutService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         running = true
+        instance = this
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Workout", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, WatchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
@@ -141,12 +154,13 @@ class WorkoutService : LifecycleService() {
 
     private suspend fun startHeartRate() {
         try {
+            lost.value = false
             val client = HealthServices.getClient(this).exerciseClient
             client.setUpdateCallback(callback)
             val config = ExerciseConfig.builder(ExerciseType.WEIGHTLIFTING).setDataTypes(setOf(DataType.HEART_RATE_BPM))
                 .setIsAutoPauseAndResumeEnabled(false).setIsGpsEnabled(false).build()
             client.startExerciseAsync(config).await()
-        } catch (e: Exception) { /* no permission, or another app's exercise is running: no heart rate */ }
+        } catch (e: Exception) { lost.value = true } // refused (e.g. another app's exercise): offer "Take back"
     }
 
     /** The next rest end on the watch's view of the workout; a buzz when it comes, screen on or off. */
@@ -163,6 +177,8 @@ class WorkoutService : LifecycleService() {
 
     override fun onDestroy() {
         running = false
+        instance = null
+        lost.value = false
         bpm.intValue = 0
         wake?.let { if (it.isHeld) it.release() }
         try { HealthServices.getClient(this).exerciseClient.endExerciseAsync() } catch (e: Exception) {}

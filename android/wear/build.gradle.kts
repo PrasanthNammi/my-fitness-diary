@@ -19,8 +19,8 @@ android {
         applicationId = "site.mfd.app"
         minSdk = 30 // Wear OS 3+ (Galaxy Watch 4 and newer)
         targetSdk = 36
-        versionCode = 3
-        versionName = "2.0.3"
+        versionCode = 4
+        versionName = "2.0.4"
     }
 
     signingConfigs {
