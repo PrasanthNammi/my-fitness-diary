@@ -3,12 +3,13 @@
 // each card (− / + amounts, meal, ✕ exercises, folder) and nothing is saved until "Add". Corrections can be typed
 // ("it was 3 eggs"). Trends and advice stay with ChatGPT or Claude (the MFD connector).
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, Bot, Check, ChevronDown, ChevronRight, Database, Droplet, Dumbbell, ExternalLink, Folder, Globe, History, KeyRound, ListChecks, Lock, MessageSquare, Minus, Moon, Play, Plus, RotateCcw, Ruler, Scale, Send, Sparkles, Timer, Trash2, Undo2, Utensils, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Bot, Check, ChevronDown, ChevronRight, Database, Droplet, Dumbbell, ExternalLink, Folder, Globe, History, KeyRound, ListChecks, Lock, MessageSquare, Minus, Moon, Play, Plus, RotateCcw, Ruler, Scale, Send, Sparkles, Timer, Trash2, Undo2, Utensils, UtensilsCrossed, X } from 'lucide-react';
 import { navigate } from '../../lib/router';
 import { useDB } from '../../data/store';
 import { Sheet, toast } from '../../components/ui';
 import { todayISO } from '../../lib/format';
-import { forgetGeminiKey, geminiErrorDetail, geminiErrorText, geminiJson, geminiKey, maskedKey, saveGeminiKey, type Turn } from '../../lib/gemini';
+import { forgetGeminiKey, geminiErrorDetail, geminiErrorText, geminiJson, geminiKey, maskedKey, saveGeminiKey, type Turn, type TurnImage } from '../../lib/gemini';
+import { loadDishes } from '../../lib/indianFoods';
 import { applyCard, folderNames, resolveCard, withEstimate, withOwnFood, type Applied } from '../../lib/mfdAiApply';
 import { chatDay, deleteAllChats, deleteChat, loadChats, saveChat, type StoredChat } from '../../lib/mfdAiChats';
 import { SwipeRow } from '../../components/SwipeRow';
@@ -16,12 +17,21 @@ import { MEALS, MEAL_LABEL, RESPONSE_EXAMPLE, RESPONSE_SCHEMA, addDays, cardSumm
 import type { ISODate, Meal } from '../../domain/types';
 
 type CardState = { card: Card; state: 'ask' | 'added' | 'replaced'; error?: string };
-type Msg = { id: string; from: 'me'; text: string } | { id: string; from: 'ai'; text: string; cards?: CardState[]; link?: boolean; error?: boolean; retry?: string; detail?: string };
+type Msg = { id: string; from: 'me'; text: string; photo?: string } | { id: string; from: 'ai'; text: string; cards?: CardState[]; link?: boolean; error?: boolean; retry?: string; detail?: string };
 
 const r = (x: number) => Math.round(x);
 const newId = () => Math.random().toString(36).slice(2, 10);
 const totals = (lines: FoodLine[]) => lines.reduce((t, l) => ({ kcal: t.kcal + l.kcal * l.qty, p: t.p + l.p * l.qty, c: t.c + l.c * l.qty, f: t.f + l.f * l.qty }), { kcal: 0, p: 0, c: 0, f: 0 });
 const dayLabel = (d: ISODate) => (d === todayISO() ? 'Today' : d === addDays(todayISO(), -1) ? 'Yesterday' : new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }));
+/** A photo made small for Gemini (longest side `max` px, JPEG): base64 data, or a data URL for the chat. */
+async function shrink(file: File, max: number, quality: number): Promise<{ data: string; url: string }> {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', quality);
+  return { data: url.slice(url.indexOf(',') + 1), url };
+}
 const undos = new Map<string, Applied>();   // this session only: Undo after a reload or in an old chat isn't offered
 const time = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
@@ -39,6 +49,10 @@ export function MfdAi() {
   const [chats, setChats] = useState<StoredChat<Msg>[]>(() => demo?.chats ?? loadChats<Msg>());
   const [slow, setSlow] = useState(false);
   const [text, setText] = useState(''), [busy, setBusy] = useState(false), [historyOpen, setHistoryOpen] = useState(!!demo?.history), [hint, setHint] = useState('');
+  // A photo to send with the next message: what Gemini gets (1024 px) and a small copy for the chat (kept 7 days).
+  const [photo, setPhoto] = useState<{ image: TurnImage; thumb: string } | null>(null);
+  const pickPhoto = useRef<HTMLInputElement>(null);
+  useEffect(() => { void loadDishes(); }, []);
   const input = useRef<HTMLTextAreaElement>(null), end = useRef<HTMLDivElement>(null), abort = useRef<AbortController | null>(null), idRef = useRef(chatId);
   idRef.current = chatId;
   const setMsgs = (fn: (m: Msg[]) => Msg[]) => setMsgsState((m) => { const n = fn(m); if (!demo) saveChat(idRef.current, n); return n; });
@@ -51,7 +65,8 @@ export function MfdAi() {
 
   /** Sends a message. A retry re-sends the same message in place: no second bubble, the old error goes. */
   async function send(retryOf?: Msg) {
-    const said = (retryOf && retryOf.from === 'ai' ? retryOf.retry ?? '' : text).trim();
+    const sentPhoto = retryOf ? null : photo;
+    const said = (retryOf && retryOf.from === 'ai' ? retryOf.retry ?? '' : text).trim() || (sentPhoto ? 'Log what I ate in this photo.' : '');
     if (!said || busy) return;
     const now = new Date(), today = todayISO();
     const before = retryOf ? msgs.filter((m) => m.id !== retryOf.id) : msgs;
@@ -59,12 +74,12 @@ export function MfdAi() {
     const past = (retryOf ? before.slice(0, -1) : before).slice(-10);
     const history: Turn[] = past.flatMap((m): Turn[] => m.from === 'me' ? [{ role: 'user', text: m.text }]
       : m.error ? [] : [{ role: 'model', text: `${m.text}${m.cards?.length ? `\nProposed: ${m.cards.filter((c) => c.state !== 'replaced').map((c) => `${cardSummary(c.card)} [${c.state === 'added' ? 'added' : 'not added yet'}]`).join(' | ')}` : ''}` }]);
-    setMsgs(() => (retryOf ? before : [...before, { id: newId(), from: 'me', text: said }]));
-    if (!retryOf) setText('');
+    setMsgs(() => (retryOf ? before : [...before, { id: newId(), from: 'me', text: sentPhoto && !text.trim() ? '' : said, ...(sentPhoto ? { photo: sentPhoto.thumb } : {}) }]));
+    if (!retryOf) { setText(''); setPhoto(null); }
     setBusy(true); setHint('');
     abort.current = new AbortController();
     try {
-      const answer = await geminiJson<unknown>({ signal: abort.current.signal, schema: RESPONSE_SCHEMA, example: RESPONSE_EXAMPLE, turns: [...history, { role: 'user', text: said }],
+      const answer = await geminiJson<unknown>({ signal: abort.current.signal, schema: RESPONSE_SCHEMA, example: RESPONSE_EXAMPLE, turns: [...history, { role: 'user', text: said, ...(sentPhoto ? { image: sentPhoto.image } : {}) }],
         system: systemPrompt({ today, weekday: now.toLocaleDateString('en-GB', { weekday: 'long' }), time: now.toTimeString().slice(0, 5), weightUnit: settings.weightUnit ?? 'kg', lengthUnit: settings.lengthUnit ?? 'cm' }) });
       const p = parseAnswer(answer, today);
       const cards = p.cards.map((c) => ({ card: resolveCard(c), state: 'ask' as const }));
@@ -105,7 +120,7 @@ export function MfdAi() {
           <p><Check aria-hidden="true" />You check everything before it’s added</p>
         </div>
       ) : msgs.map((m) => m.from === 'me'
-        ? <div key={m.id} className="mfdai-me"><p>{m.text}</p></div>
+        ? <div key={m.id} className="mfdai-me">{m.photo && <img className="mfdai-photo" src={m.photo} alt="Your photo" />}{m.text && <p>{m.text}</p>}</div>
         : <div key={m.id} className={`mfdai-ai${m.cards?.length && m.cards.every((c) => c.state === 'replaced') ? ' old' : ''}${m.error ? ' err' : ''}`}>
             <p><Sparkles className="mfdai-mark" aria-hidden="true" />{m.text}</p>
             {m.error && m.detail && <small className="mfdai-errdetail">Google: {m.detail}</small>}
@@ -119,10 +134,19 @@ export function MfdAi() {
       <div ref={end} />
     </div>
 
+    {key && photo && <div className="mfdai-attach"><img src={photo.thumb} alt="Photo to send" /><span className="grow">Photo · MFD AI estimates the grams</span>
+      <button type="button" className="icon-btn" aria-label="Remove photo" onClick={() => setPhoto(null)}><X /></button></div>}
     {key && <form className="mfdai-composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <input ref={pickPhoto} type="file" accept="image/*" hidden onChange={async (e) => {
+        const f = e.target.files?.[0]; e.target.value = '';
+        if (!f) return;
+        try { const big = await shrink(f, 1024, 0.8), small = await shrink(f, 320, 0.7); setPhoto({ image: { mime: 'image/jpeg', data: big.data }, thumb: small.url }); }
+        catch { toast('Couldn’t read this photo'); }
+      }} />
+      <button type="button" className="mfdai-plus" aria-label="Add a photo of your meal" disabled={busy} onClick={() => pickPhoto.current?.click()}><Plus /></button>
       <textarea ref={input} rows={1} aria-label="Message MFD AI" placeholder={hint || 'Message MFD AI'} value={text} maxLength={1000} autoFocus={!demo && msgs.length === 0}
         onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); void send(); } }} />
-      <button className="mfdai-send" aria-label="Send" disabled={!text.trim() || busy}><ArrowUp /></button>
+      <button className="mfdai-send" aria-label="Send" disabled={(!text.trim() && !photo) || busy}><ArrowUp /></button>
     </form>}
 
     <Sheet open={historyOpen} onClose={() => setHistoryOpen(false)} title="Chats">
@@ -179,7 +203,7 @@ function CardView({ c, canUndo, onEdit, onAdd, onUndo, onChange }: { c: CardStat
       <div className="mfdai-macros"><span><i className="p" />{r(t.p)} g<small>protein</small></span><span><i className="c" />{r(t.c)} g<small>carbs</small></span><span><i className="f" />{r(t.f)} g<small>fat</small></span></div>
       <div className="mfdai-lines">
         {card.lines.map((l, i) => { const g = l.unit === 'g' || l.unit === 'ml'; return <div key={i} className="mfdai-line">
-          <span className={`mfdai-src s-${l.source}`} title={l.source === 'estimate' ? 'Estimated' : 'Your food'}>{l.source === 'estimate' ? <Sparkles aria-hidden="true" /> : <Database aria-hidden="true" />}</span>
+          <span className={`mfdai-src s-${l.source}`} title={l.source === 'estimate' ? 'Estimated' : l.source === 'katori' ? 'Katori Indian food data' : 'Your food'}>{l.source === 'estimate' ? <Sparkles aria-hidden="true" /> : l.source === 'katori' ? <UtensilsCrossed aria-hidden="true" /> : <Database aria-hidden="true" />}</span>
           <span className="grow"><b>{l.name}</b><span className="tnum">{g ? `${r(l.qty)} ${l.unit}` : `${r(l.qty * l.grams)} g`} · {r(l.qty * l.kcal)} kcal</span></span>
           {ask ? <span className="mfdai-step" role="group" aria-label={`${l.name} amount`}>
             <button aria-label="Less" onClick={() => setQty(i, -step(l))}><Minus /></button><b className="tnum">{g ? r(l.qty) : l.qty}</b><button aria-label="More" onClick={() => setQty(i, step(l))}><Plus /></button>
