@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight, CopyPlus, Heart, LockKeyhole, Medal, MessageCircle, Share2 } from 'lucide-react';
 import type { Exercise, Workout } from '../../domain/types';
+import { pace, runSummary } from '../../domain/cardio';
 import { setLabels, trackingFields, workingVolume } from '../../domain/training';
 import { MUSCLE_GROUPS, minutesOf, pctChange, recordCount, workSets, type ExerciseMetric } from '../../domain/socialStats';
 import { ExerciseThumb } from '../training/ExercisePicker';
@@ -27,7 +28,11 @@ const durationText = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h ${m
 
 /** "Time · Volume · (Sets) · Records" */
 export function StatRow({ w, unit, records, withSets }: { w: Workout; unit: Unit; records: number | null; withSets?: boolean }) {
-  const items: [string, ReactNode][] = [['Time', durationText(minutesOf(w))], ['Volume', fmtVolume(workingVolume(w.exercises), unit)]];
+  // A run, walk or ride: distance and pace (speed for rides) instead of volume.
+  const run = runSummary(w);
+  const items: [string, ReactNode][] = run
+    ? [['Time', durationText(Math.round(run.sec / 60))], ['Distance', `${fmtNum(run.km ?? 0, 2)} km`], run.ride ? ['Speed', `${fmtNum(run.kmh ?? 0, 1)} km/h`] : ['Pace', `${pace(run.kmh)} /km`]]
+    : [['Time', durationText(minutesOf(w))], ['Volume', fmtVolume(workingVolume(w.exercises), unit)]];
   if (withSets) items.push(['Sets', String(workSets(w))]);
   if (records) items.push(['Records', <span key="r" className="fr-records"><Medal aria-hidden="true" />{records}</span>]);
   return <div className="fr-stats tnum">{items.map(([k, v]) => <div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div>;
@@ -68,7 +73,7 @@ export function FeedCard({ owner, w, when, unit, records, photo, exerciseOf, nam
     <button type="button" className="fr-body" onClick={onOpen} aria-label={`Open ${w.title}`}>
       <span className="fr-title">{w.title}</span>
       <StatRow w={w} unit={unit} records={records} />
-      <span className="fr-ex-list">{shown.slice(0, 3).map((b) => <span key={b.id} className="fr-ex"><ExerciseThumb exercise={exerciseOf(b.exerciseId)} /><span className="ellipsis"><b className="tnum">{b.sets.filter((s) => s.done && s.type !== 'warmup').length} sets</b> {nameOf(b.exerciseId)}</span></span>)}</span>
+      <span className="fr-ex-list">{shown.slice(0, 3).map((b) => <span key={b.id} className="fr-ex"><ExerciseThumb exercise={exerciseOf(b.exerciseId)} /><span className="ellipsis"><b className="tnum">{b.tracking === 'distance_time' ? `${fmtNum(b.sets.reduce((n, x) => n + (x.done ? x.distanceKm ?? 0 : 0), 0), 2)} km` : `${b.sets.filter((s) => s.done && s.type !== 'warmup').length} sets`}</b> {nameOf(b.exerciseId)}</span></span>)}</span>
       {more > 0 && <span className="fr-more">See {more} more exercise{more === 1 ? '' : 's'}</span>}
     </button>
     {photo && <img className="social-photo" src={photo} alt={`${owner.display_name}'s workout photo`} loading="lazy" decoding="async" />}

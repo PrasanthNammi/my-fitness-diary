@@ -11,6 +11,7 @@ import { addDays, todayISO } from './format';
 import { appVersion, newer } from './appUpdate';
 import { ask, inApp } from './native';
 import { engine } from '../adapters/engine';
+import type { FoundActivity } from '../domain/cardio';
 
 export const HEALTH_FROM = '1.4';
 const KEY = 'mfd-health', DAYS = 7, EVERY_MS = 10 * 60_000;
@@ -90,6 +91,18 @@ export function useHealth(): [HealthState | null, () => void] {
 
 // ── Saving to Health Connect (Android app 2.0+) ─────────────────────────────
 export const HEALTH_WRITE_FROM = '2.0';
+
+// ── What's in Health Connect (Android app 2.2+) ───────────────────────────────
+export const HEALTH_CHECK_FROM = '2.2';
+/** This app can list what's in Health Connect. */
+export const healthCheckSupported = () => { const v = appVersion(); return inApp() && !!v && !newer(HEALTH_CHECK_FROM, v); };
+export type CheckKind = { kind: string; allowed: boolean; count?: number; apps?: Record<string, number>; error?: string };
+export type CheckSession = { start: number; end: number; type: string; title: string | null; app: string; laps: number; segments: number; route: string;
+  distance: number; speed: number; cadence: number; elevation: number; calories: number; vo2max: number; power: number; heartSamples: number };
+export type HealthCheck = { days: number; kinds: CheckKind[]; sessions: CheckSession[]; error?: string };
+/** The last 7 days in Health Connect, by kind and app, and what each workout carries. `ask`: show Health
+ *  Connect's permission screen first for kinds not yet allowed. Counts only; nothing is kept. */
+export const checkHealthConnect = (ask_ = true) => ask<HealthCheck>('healthCheck', { ask: ask_ }, 300_000);
 export type WriteKind = 'workouts' | 'food';
 export type WriteSettings = Record<WriteKind, boolean>;
 /** This app can save to Health Connect. */
@@ -148,4 +161,20 @@ export function installHealthWrites() {
   document.addEventListener('visibilitychange', visible);
   soon();
   return () => { off(); clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
+}
+
+// ── Runs, walks and rides from Health Connect (Android app 2.2+) ─────────────
+const SKIP_KEY = 'mfd-health-skipped';
+/** Activity ids the person skipped on this phone (Health Connect is read on this phone only). */
+export function skippedActivities(): string[] { try { const v = JSON.parse(localStorage.getItem(SKIP_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(-200) : []; } catch { return []; } }
+export function skipActivity(id: string) { try { localStorage.setItem(SKIP_KEY, JSON.stringify([...skippedActivities(), id].slice(-200))); } catch { /* per device */ } }
+/** Runs, walks and rides of the last 14 days written by other apps (Samsung Health on the watch…). */
+export function useFoundActivities(): FoundActivity[] {
+  const demo = typeof window !== 'undefined' ? (window as unknown as { __mfdFoundDemo?: FoundActivity[] }).__mfdFoundDemo : undefined;
+  const [found, setFound] = useState<FoundActivity[]>(demo ?? []);
+  useEffect(() => {
+    if (demo || !healthCheckSupported() || read() !== 'on') return;
+    void ask<{ activities?: FoundActivity[] }>('healthActivities', { days: 14 }, 30_000).then((r) => setFound(Array.isArray(r.activities) ? r.activities : [])).catch(() => undefined);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return found;
 }

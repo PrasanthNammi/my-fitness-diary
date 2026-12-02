@@ -6,8 +6,10 @@ import { AiBadge, ConfirmSheet, Empty, OverflowMenu, Segmented, Sheet, TabChips,
 import { useDB } from '../../data/store';
 import { exerciseName, exercises, training, workouts } from '../../data/repositories';
 import { countSets, workingVolume } from '../../domain/training';
-import { duration, fmtVolume } from '../../lib/format';
+import { duration, fmtNum, fmtVolume } from '../../lib/format';
 import { ExerciseThumb } from './ExercisePicker';
+import { FoundActivities } from './FoundActivities';
+import { pace, runSummary } from '../../domain/cardio';
 import { navigate } from '../../lib/router';
 import { blockSummary, FolderChoice, folderNameError, resolveFolderChoice, type FolderChoiceValue } from './common';
 import { RenameSheet } from './ActiveWorkout';
@@ -187,18 +189,19 @@ function WorkoutHistory({ onStart }: { onStart: () => void }) {
   const list = useMemo(() => [...all].sort((a, b) => b.startedAt - a.startedAt), [all]);
   // A workout done without the app, or a second one that day (the afternoon run), typed in afterwards.
   const logPast = <button className="btn btn-soft btn-block history-log-past" onClick={() => navigate('/training/history/new')}><Plus aria-hidden="true" />Log a past workout</button>;
-  if (!list.length) return <><Empty icon={ClipboardList} title="No workouts yet" action={<button className="btn btn-primary" onClick={onStart}><Play aria-hidden="true" />Start a workout</button>} />{logPast}</>;
+  if (!list.length) return <><FoundActivities /><Empty icon={ClipboardList} title="No workouts yet" action={<button className="btn btn-primary" onClick={onStart}><Play aria-hidden="true" />Start a workout</button>} />{logPast}</>;
   const monthOf = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const counts = new Map<string, number>();
   for (const w of list) counts.set(monthOf(w.startedAt), (counts.get(monthOf(w.startedAt)) ?? 0) + 1);
   let previous = '';
   return (
     <div className="history-list">
+      <FoundActivities />
       {logPast}
       {list.slice(0, shown).map((w) => {
         const month = monthOf(w.startedAt), head = month !== previous;
         previous = month;
-        const sets = countSets(w.exercises, true);
+        const sets = countSets(w.exercises, true), run = runSummary(w);
         return (
           <div key={w.id}>
             {head && <div className="eyebrow history-month">{month} · {counts.get(month)} {counts.get(month) === 1 ? 'workout' : 'workouts'}</div>}
@@ -207,13 +210,28 @@ function WorkoutHistory({ onStart }: { onStart: () => void }) {
                 <span className="name ellipsis">{w.title}</span>
                 <span className="date">{new Date(w.startedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
               </span>
-              <span className="history-stats tnum">
-                <span><b>{duration((w.endedAt - w.startedAt) / 1000)}</b></span>
-                <span><b>{fmtVolume(workingVolume(w.exercises), unit)}</b></span>
-                <span><b>{sets}</b> {sets === 1 ? 'set' : 'sets'}</span>
-                <AiBadge addedBy={w.addedBy} />
-              </span>
-              <span className="history-exercises ellipsis">{w.exercises.map((b) => exerciseName(b.exerciseId)).join(' · ')}</span>
+              {run ? (
+                // A run, walk or ride (from Samsung, ChatGPT, MFD AI or typed in): distance and pace instead of volume.
+                <>
+                  <span className="history-stats tnum">
+                    <span><b>{duration(run.sec)}</b></span>
+                    {run.km != null && <span><b>{fmtNum(run.km, 2)}</b> km</span>}
+                    <span>{run.ride ? <><b>{fmtNum(run.kmh ?? 0, 1)}</b> km/h</> : <><b>{pace(run.kmh)}</b> /km</>}</span>
+                    <AiBadge addedBy={w.addedBy} />
+                  </span>
+                  <span className="history-exercises ellipsis">{run.app ?? w.exercises.map((b) => exerciseName(b.exerciseId)).join(' · ')}</span>
+                </>
+              ) : (
+                <>
+                  <span className="history-stats tnum">
+                    <span><b>{duration((w.endedAt - w.startedAt) / 1000)}</b></span>
+                    <span><b>{fmtVolume(workingVolume(w.exercises), unit)}</b></span>
+                    <span><b>{sets}</b> {sets === 1 ? 'set' : 'sets'}</span>
+                    <AiBadge addedBy={w.addedBy} />
+                  </span>
+                  <span className="history-exercises ellipsis">{w.exercises.map((b) => exerciseName(b.exerciseId)).join(' · ')}</span>
+                </>
+              )}
             </button>
           </div>
         );

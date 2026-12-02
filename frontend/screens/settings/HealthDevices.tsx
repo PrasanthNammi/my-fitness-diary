@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Check, ExternalLink, HeartPulse, RefreshCw, Smartphone, Watch } from 'lucide-react';
-import { ConfirmSheet, TopBar, toast } from '../../components/ui';
-import { connectHealth, forgetHealth, healthWriteSettings, healthWriteSupported, setHealthWrite, useHealth, type WriteKind } from '../../lib/health';
+import { Check, ExternalLink, HeartPulse, ListChecks, RefreshCw, Smartphone, Watch } from 'lucide-react';
+import { ConfirmSheet, Sheet, TopBar, toast } from '../../components/ui';
+import { HealthCheckView } from './HealthCheck';
+import { checkHealthConnect, connectHealth, forgetHealth, healthCheckSupported, healthWriteSettings, healthWriteSupported, setHealthWrite, useHealth, type HealthCheck, type WriteKind } from '../../lib/health';
 import { appVersion, findAppUpdate, type FoundUpdate } from '../../lib/appUpdate';
 import { watchSupported } from '../../lib/watch';
 import { ask, tell } from '../../lib/native';
 
-const READS: [string, string][] = [['sleep', 'Sleep'], ['steps', 'Steps'], ['heart', 'Heart rate in workouts'], ['restingHr', 'Resting heart rate'], ['hrv', 'Heart-rate variability'], ['weight', 'Weight'], ['bodyFat', 'Body fat']];
+const READS: [string, string][] = [['sleep', 'Sleep'], ['steps', 'Steps'], ['heart', 'Heart rate in workouts'], ['restingHr', 'Resting heart rate'], ['hrv', 'Heart-rate variability'], ['weight', 'Weight'], ['bodyFat', 'Body fat'], ['activities', 'Runs, walks and rides']];
 const WRITES: [WriteKind, string, string][] = [['workouts', 'Workouts', 'With the heart rate from your watch'], ['food', 'Food', 'Meals with calories and macros']];
 
 function Status({ state }: { state: 'on' | 'off' | 'reconnect' | 'away' | 'none' }) {
@@ -23,6 +24,7 @@ export function HealthDevices() {
   const [leaving, setLeaving] = useState(false);
   const [watches, setWatches] = useState<{ name: string; nearby: boolean }[] | null>(null);
   const [update, setUpdate] = useState<FoundUpdate | null | 'checking' | 'none'>(null);
+  const [inventory, setInventory] = useState<HealthCheck | null>(null);
 
   useEffect(() => {
     if (health !== 'on' && health !== 'reconnect') { setReads([]); return; }
@@ -67,6 +69,16 @@ export function HealthDevices() {
     setUpdate(u ?? 'none');
     if (!u) toast('You’re up to date');
   };
+  // What's in Health Connect: which kinds are there, from which apps, and what workouts carry (counts only).
+  const look = async () => {
+    setBusy('check');
+    try {
+      const r = await checkHealthConnect();
+      if (r.error) toast(r.error === 'unavailable' ? 'Health Connect isn’t available on this phone.' : 'Couldn’t read Health Connect. Please try again.');
+      else setInventory(r);
+    } catch { toast('Couldn’t read Health Connect. Please try again.'); }
+    finally { setBusy(null); refresh(); }
+  };
   const connected = health === 'on' || health === 'reconnect';
   const watch = watches?.find((w) => w.nearby) ?? watches?.[0] ?? null;
 
@@ -82,7 +94,7 @@ export function HealthDevices() {
           </div>
           {health === null ? <p className="small muted">Checking…</p> : !connected ? (
             <>
-              <p className="small muted hd-text">Sleep, steps, heart rate, resting heart rate, HRV, weight and body fat, for your recovery, weigh-ins and workouts.</p>
+              <p className="small muted hd-text">Sleep, steps, heart rate, resting heart rate, HRV, weight, body fat, and runs, walks and rides, for your recovery, weigh-ins and workouts.</p>
               <button className="btn btn-primary btn-block" disabled={busy === 'connect'} onClick={() => void connect()}>Connect to Health Connect</button>
             </>
           ) : (
@@ -101,6 +113,7 @@ export function HealthDevices() {
                   </label>
                 ))}
               </>}
+              {healthCheckSupported() && <button className="btn btn-secondary btn-block hd-gap" disabled={busy === 'check'} onClick={() => void look()}><ListChecks aria-hidden="true" />{busy === 'check' ? 'Reading…' : 'What’s in Health Connect'}</button>}
               <button className="btn btn-secondary btn-block hd-gap" onClick={() => void ask('healthManage', {}, 10_000).then(() => setTimeout(refresh, 1500))}><ExternalLink aria-hidden="true" />Manage in Health Connect</button>
               <button className="btn btn-ghost btn-block hd-danger" onClick={() => setLeaving(true)}>Disconnect</button>
             </>
@@ -128,6 +141,9 @@ export function HealthDevices() {
           </div>
         </section>
       </div>
+      <Sheet open={!!inventory} onClose={() => setInventory(null)} title="What’s in Health Connect" label="What’s in Health Connect">
+        {inventory && <HealthCheckView r={inventory} />}
+      </Sheet>
       <ConfirmSheet open={leaving} onClose={() => setLeaving(false)} danger title="Disconnect Health Connect?" body="MFD stops reading and saving, and gives back its Health Connect permissions. What’s already in your diary and in Health Connect stays." confirmLabel="Disconnect" onConfirm={() => void disconnect()} />
     </>
   );

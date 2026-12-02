@@ -10,6 +10,8 @@ import { volumeParts } from '../training/ActiveWorkout';
 import { duration, fmtNum, fmtVolume, kgTo, longDate, mss } from '../../lib/format';
 import { navigate } from '../../lib/router';
 import { HeartRateCard, useHeartFromHealth } from './HeartRate';
+import { CardioCard } from './CardioCard';
+import { pace, runSummary } from '../../domain/cardio';
 import { ExercisePage } from '../training/ExercisePage';
 import type { Exercise } from '../../domain/types';
 
@@ -30,7 +32,7 @@ export function SessionDetail({ id }: { id: string }) {
       </>
     );
   }
-  const sets = w.exercises.reduce((n, b) => n + b.sets.length, 0);
+  const sets = w.exercises.reduce((n, b) => n + b.sets.length, 0), run = runSummary(w);
   return (
     <>
       <TopBar title={w.title} back="/training/history" bordered actions={<>
@@ -38,11 +40,21 @@ export function SessionDetail({ id }: { id: string }) {
       </>} />
       <div className="screen">
         <p className="small muted" style={{ margin: '10px 0 6px' }}>{longDate(w.startedAt)}</p>
-        <div className="wo-summary three">
-          <div><div className="k">Duration</div><div className="v">{duration((w.endedAt - w.startedAt) / 1000)}</div></div>
-          <div><div className="k">Volume</div><div className="v">{volumeParts(fmtVolume(workingVolume(w.exercises), unit))}</div></div>
-          <div><div className="k">Sets</div><div className="v">{sets}</div></div>
-        </div>
+        {run ? (
+          // A run, walk or ride: distance and pace (speed for rides) instead of volume and sets.
+          <div className="wo-summary three">
+            <div><div className="k">Duration</div><div className="v">{duration(run.sec)}</div></div>
+            <div><div className="k">Distance</div><div className="v">{run.km != null ? <>{fmtNum(run.km, 2)}<small> km</small></> : '–'}</div></div>
+            <div><div className="k">{run.ride ? 'Avg speed' : 'Avg pace'}</div><div className="v">{run.ride ? <>{fmtNum(run.kmh ?? 0, 1)}<small> km/h</small></> : <>{pace(run.kmh)}<small> /km</small></>}</div></div>
+          </div>
+        ) : (
+          <div className="wo-summary three">
+            <div><div className="k">Duration</div><div className="v">{duration((w.endedAt - w.startedAt) / 1000)}</div></div>
+            <div><div className="k">Volume</div><div className="v">{volumeParts(fmtVolume(workingVolume(w.exercises), unit))}</div></div>
+            <div><div className="k">Sets</div><div className="v">{sets}</div></div>
+          </div>
+        )}
+        <CardioCard w={w} />
         <HeartRateCard w={w} />
         {w.exercises.map((b) => {
           const labels = setLabels(b.sets);

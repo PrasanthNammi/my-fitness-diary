@@ -20,8 +20,8 @@ function usePerson(w: Workout | undefined) {
   return { max: maxHeartRate(profile?.age), age: profile?.age ?? null, sex: profile?.sex ?? null, kg };
 }
 
-export function SourceLine({ source }: { source: HeartRateSeries['source'] }) {
-  return <p className="hr-source"><Watch aria-hidden="true" />From {source === 'watch' ? 'Galaxy Watch' : 'Health Connect'}</p>;
+export function SourceLine({ source, app }: { source: HeartRateSeries['source']; app?: string }) {
+  return <p className="hr-source"><Watch aria-hidden="true" />From {source === 'watch' ? 'Galaxy Watch' : app ? `${app} via Health Connect` : 'Health Connect'}</p>;
 }
 
 /** Zone 5 at the top: each zone's colour, name, bpm range, a bar of its share, minutes and percent. */
@@ -68,17 +68,17 @@ export function HeartRateCard({ w }: { w: Workout }) {
   const hr = w.heartRate;
   if (!hr) return null;
   const minutes = (w.endedAt - w.startedAt) / 60_000;
-  const kcal = estimateKcal(hr.avg, minutes, who.kg, who.age, who.sex);
+  const kcal = w.cardio?.kcal ?? estimateKcal(hr.avg, minutes, who.kg, who.age, who.sex);
   return (
     <button className="card card-pad hr-card" onClick={() => navigate(`/training/history/${w.id}/heart`)} aria-label="Open heart rate">
       <div className="hr-head"><Heart aria-hidden="true" className="hr-icon" /><b>Heart rate</b><ChevronRight aria-hidden="true" className="muted" /></div>
       <div className="hr-stats">
         <div><div className="k">Average</div><div className="v">{hr.avg} <small>bpm</small></div></div>
         <div><div className="k">Max</div><div className="v">{hr.max} <small>bpm</small></div></div>
-        <div><div className="k">Calories</div><div className="v">{kcal === null ? '–' : fmtInt(kcal)} <small>kcal est.</small></div></div>
+        <div><div className="k">Calories</div><div className="v">{kcal === null ? '–' : fmtInt(kcal)} <small>{w.cardio?.kcal != null ? 'kcal' : 'kcal est.'}</small></div></div>
       </div>
       <Curve hr={hr} w={w} mini />
-      <SourceLine source={hr.source} />
+      <SourceLine source={hr.source} app={w.cardio?.app} />
     </button>
   );
 }
@@ -160,7 +160,7 @@ export function HeartRatePage({ id }: { id: string }) {
   const sections = exerciseSections(w);
   const now = picked == null ? null : sections.find((x) => picked >= x.start && picked <= x.end) ?? null;
   const range = picked == null ? null : heartBetween(hr, Math.max(0, picked - 30), picked + 30);
-  const kcal = estimateKcal(hr.avg, total / 60, who.kg, who.age, who.sex);
+  const kcal = w.cardio?.kcal ?? estimateKcal(hr.avg, total / 60, who.kg, who.age, who.sex);
   return (
     <>
       <TopBar title="Heart rate" back={`/training/history/${id}`} bordered center />
