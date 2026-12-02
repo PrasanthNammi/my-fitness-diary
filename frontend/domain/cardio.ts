@@ -107,7 +107,10 @@ export function workoutFromActivity(a: FoundActivity, exerciseId: string, id: st
   } as Workout;
 }
 
-/** Activities not yet in the diary and not skipped: newest first. A workout added from it (same Health Connect id)
+/** Walks shorter than this aren't offered. */
+export const MIN_WALK_MS = 30 * 60_000;
+
+/** Activities not yet in the diary and not skipped (walks only from 30 minutes): newest first. A workout added from it (same Health Connect id)
  *  or one of the person's own covering most of its time counts as already there. */
 export function newActivities(found: FoundActivity[], workouts: Pick<Workout, 'startedAt' | 'endedAt' | 'cardio' | 'exercises'>[], skipped: readonly string[]): FoundActivity[] {
   const added = new Set(workouts.map((w) => w.cardio?.healthId).filter(Boolean));
@@ -116,7 +119,9 @@ export function newActivities(found: FoundActivity[], workouts: Pick<Workout, 's
   // (ChatGPT and MFD AI log a run without its exact time).
   const overlaps = (a: FoundActivity) => workouts.some((w) => !w.cardio && (Math.min(w.endedAt, a.end) - Math.max(w.startedAt, a.start) > 0.5 * (a.end - a.start)
     || (day(w.startedAt) === day(a.start) && w.exercises.some((b) => b.exerciseId === CARDIO_EXERCISE[a.kind]))));
-  return found.filter((a) => !added.has(a.id) && !skipped.includes(a.id) && !overlaps(a)).sort((a, b) => b.start - a.start);
+  // Samsung notices lots of short walks on its own; only walks of 30 minutes or more are offered (the user's choice).
+  const worthIt = (a: FoundActivity) => a.kind !== 'walking' || a.end - a.start >= MIN_WALK_MS;
+  return found.filter((a) => worthIt(a) && !added.has(a.id) && !skipped.includes(a.id) && !overlaps(a)).sort((a, b) => b.start - a.start);
 }
 
 /** A run, walk or ride however it was logged (Samsung, ChatGPT, MFD AI, by hand, a friend's copy): imported details

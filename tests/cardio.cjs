@@ -46,11 +46,12 @@ assert.equal(C.runSummary({...chat,exercises:[{exerciseId:'running',tracking:'di
 console.log('PASS run summary: Samsung details, or distance and time summed from the sets (ChatGPT, MFD AI, by hand), rides as speed');
 
 // Offered only when not already in the diary.
-const walk={...run,id:'hc-2',kind:'walking',start:T0+86400_000,end:T0+86400_000+600_000};
+const walk={...run,id:'hc-2',kind:'walking',start:T0+86400_000,end:T0+86400_000+1800_000};
+assert.deepEqual(C.newActivities([{...walk,end:walk.start+29*60_000}],[],[]),[],'walks under 30 minutes are not offered');
 assert.deepEqual(C.newActivities([run,walk],[],[]).map(a=>a.id),['hc-2','hc-1'],'newest first');
 assert.deepEqual(C.newActivities([run,walk],[w],[]).map(a=>a.id),['hc-2'],'added already');
 assert.deepEqual(C.newActivities([run,walk],[],['hc-2']).map(a=>a.id),['hc-1'],'skipped');
 const noon={startedAt:new Date(T0).setHours(12,0,0,0),endedAt:new Date(T0).setHours(12,30,0,0),exercises:[{exerciseId:'running',tracking:'distance_time',sets:[]}]};
 assert.deepEqual(C.newActivities([run],[noon],[]).map(a=>a.id),[],'a run logged by ChatGPT that day (at noon) counts as already there');
 assert.deepEqual(C.newActivities([run],[{...noon,exercises:[{exerciseId:'bench',tracking:'weight_reps',sets:[]}]}],[]).map(a=>a.id),['hc-1'],'a gym workout that day does not');
-console.log('PASS found activities: added, skipped and already-logged ones (same day, same exercise) are not offered again');
+console.log('PASS found activities: walks from 30 minutes; added, skipped and already-logged ones (same day, same exercise) are not offered again');
