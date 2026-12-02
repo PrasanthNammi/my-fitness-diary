@@ -3,7 +3,7 @@
 // weight, workout, routine with a new folder, start a routine), plus the CSP that lets the app reach Gemini.
 const assert=require('assert/strict'),esbuild=require('esbuild'),path=require('path'),os=require('os'),fs=require('fs');
 const out=path.join(os.tmpdir(),'mfd-ai-test.cjs');
-esbuild.buildSync({stdin:{contents:`export {parseAnswer,systemPrompt,RESPONSE_SCHEMA,cardSummary,addDays} from './frontend/domain/mfdAi';export {pickFlash,flashOrder,maskedKey,saveGeminiKey,geminiErrorText,geminiErrorDetail,geminiKey,geminiJson,alternate,jsonIn} from './frontend/lib/gemini';export {applyCard,resolveCard,withOwnFood,withEstimate} from './frontend/lib/mfdAiApply';export {getDB} from './frontend/data/store';export {nutrientsFor} from './frontend/domain/nutrition';`,resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'cjs',outfile:out,logLevel:'silent'});
+esbuild.buildSync({stdin:{contents:`export {parseAnswer,systemPrompt,RESPONSE_SCHEMA,cardSummary,addDays} from './frontend/domain/mfdAi';export {pickFlash,flashOrder,maskedKey,saveGeminiKey,geminiErrorText,geminiErrorDetail,geminiKey,geminiJson,alternate,jsonIn} from './frontend/lib/gemini';export {applyCard,resolveCard,withOwnFood,withEstimate} from './frontend/lib/mfdAiApply';export {loadDishes} from './frontend/lib/indianFoods';export {getDB} from './frontend/data/store';export {nutrientsFor} from './frontend/domain/nutrition';`,resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'cjs',outfile:out,logLevel:'silent'});
 const ex=(id,name)=>({id,name,primaryMuscle:'Chest',secondaryMuscles:[],equipment:'Barbell',tracking:'weight_reps',source:'mfd',sourceRef:null,mediaUrl:null});
 let state={profile:{onboarded:true,name:'Test',sex:'male',height:180,activity:1.55,goal:'Maintain',days:3},sessions:[],meals:[],products:[],weights:[{id:'w1',date:'2026-11-19',kg:72.9}],checkins:[],water:{},active:null,folders:[],routines:[],
   mfdExercises:[{...ex('onearm','Cable One Arm Tricep Extension'),entry:{aliases:['Triceps Pushdown (Single Arm, Underhand)'],search_terms:['triceps pushdown','tricep pushdown']}},ex('bench','Bench Press (Barbell)'),ex('pulldown','Lat Pulldown (Cable)'),{...ex('push','Triceps Pushdown'),entry:{aliases:['tricep pushdown','cable pushdown'],search_terms:['triceps pushdown','tris pushdown']}},{...ex('rope','Triceps Rope Pushdown'),entry:{aliases:['rope pushdown'],search_terms:['triceps pushdown']}},ex('latdb','Lateral Raise (Dumbbell)'),ex('latcab','Lateral Raise (Cable)')]},v=0,subs=[];
@@ -60,6 +60,16 @@ const seen=[];global.fetch=async(u,o)=>{const b=JSON.parse(o.body);seen.push({m:
 const ans=await M.geminiJson({system:'s',schema:{type:'OBJECT'},turns:[{role:'model',text:'x'},{role:'user',text:'a'},{role:'user',text:'b'}]});
 assert.deepEqual(ans,{reply:'Hi',items:[]});
 assert.deepEqual(seen,[{m:'gemini-2.5-flash',schema:true},{m:'gemini-2.5-flash',schema:true},{m:'gemini-3-flash',schema:true},{m:'gemini-3-flash',schema:false}]);
+// Photos: every photo goes as its own inline part after the text, in order; two messages in a row join text and photos;
+// a message with photos and no text still counts.
+{const bodies=[];global.fetch=async(u,o)=>{bodies.push(JSON.parse(o.body));return {ok:true,status:200,json:async()=>({candidates:[{content:{parts:[{text:'{"reply":"Look right?","items":[]}'}]}}]})}};
+ const im=(d)=>({mime:'image/jpeg',data:d});
+ await M.geminiJson({system:'s',schema:{type:'OBJECT'},turns:[{role:'user',text:'lunch',images:[im('AAA'),im('BBB')]},{role:'user',text:'and dessert',images:[im('CCC')]}]});
+ const parts=bodies[0].contents[0].parts;
+ assert.equal(bodies[0].contents.length,1);assert.equal(parts[0].text,'lunch\nand dessert');
+ assert.deepEqual(parts.slice(1).map(p=>p.inline_data.data),['AAA','BBB','CCC']);assert.equal(parts[1].inline_data.mime_type,'image/jpeg');
+ assert.deepEqual(M.alternate([{role:'user',text:'',images:[im('X')]}]).length,1,'photos without text count');
+ assert.deepEqual(M.alternate([{role:'user',text:' '}]),[],'nothing at all is dropped');}
 assert.equal(store['mfd-ai-gemini-model'],'gemini-2.5-flash','a busy spike does not change the chosen model');
 global.fetch=async()=>({ok:false,status:503,json:async()=>({error:{message:'high demand'}})});
 await assert.rejects(M.geminiJson({system:'s',schema:{},turns:[{role:'user',text:'a'}]}),e=>e.kind==='busy'&&/very busy/.test(M.geminiErrorText(e))&&M.geminiErrorDetail(e)==='');
@@ -126,3 +136,14 @@ assert.equal(M.resolveCard({kind:'start',name:'leg day'}).routineId,null);
 // The app may call Gemini (CSP), nothing else new.
 for(const f of ['public/index.html','hosting/worker/mfd.ts'])assert.match(fs.readFileSync(f,'utf8'),/connect-src 'self' https:\/\/world\.openfoodfacts\.org https:\/\/generativelanguage\.googleapis\.com;/,f);
 console.log('PASS MFD AI: answer parsing and limits, model pick, add + undo for food (estimate and saved), water, weight, workout, routine with folder, start routine; CSP allows Gemini');
+// Indian dishes (Katori) when no own food fits: the dish's own unit weighs what Katori says ("2 rotis" = 2 × 40 g,
+// like food search); another unit (a bowl) keeps Gemini's weight; values per gram from Katori.
+(async()=>{const k=JSON.parse(require('fs').readFileSync('public/data/katori.json','utf8'));const prev=global.fetch;
+ global.fetch=async()=>({ok:true,json:async()=>k});await M.loadDishes();global.fetch=prev;
+ const roti=k.dishes.find(d=>d.slug==='roti').versions.home,dal=k.dishes.find(d=>d.slug==='dal-makhani').versions.home;
+ const c=M.resolveCard(M.parseAnswer({reply:'',items:[{kind:'food',meal:'lunch',foods:[{name:'Rotis',qty:2,unit:'roti',grams_per_unit:35,kcal_per_unit:100},{name:'Dal makhani',qty:1,unit:'bowl',grams_per_unit:250,kcal_per_unit:300},{name:'Mystery curry',qty:1,unit:'bowl',grams_per_unit:200,kcal_per_unit:250}]}]},T).cards[0]);
+ const [r,d,m]=c.lines;
+ assert.deepEqual([r.name,r.source,r.qty,r.grams,Math.round(r.kcal)],['Roti','katori',2,roti.unitGrams,Math.round(roti.kcal100*roti.unitGrams/100)],'roti: Katori unit and values');
+ assert.deepEqual([d.name,d.source,d.grams,Math.round(d.kcal)],['Dal makhani','katori',250,Math.round(dal.kcal100*2.5)],'a bowl keeps its weight, Katori values');
+ assert.deepEqual([m.source,m.kcal],['estimate',250],'unknown dish stays an estimate');
+ const add=M.applyCard(c);const e=M.getDB().diary.find(x=>x.food.name==='Roti');assert.equal(e.food.id,'katori:roti:home');assert.equal(Math.round(M.nutrientsFor(e.food,e.amount,e.unit).kcal),Math.round(roti.kcal100*roti.unitGrams*2/100));add.undo();console.log('PASS MFD AI Indian dishes: the dish\'s own unit weighs what Katori says, other units keep their weight, unknown dishes stay estimates');})().catch(e=>{console.error(e);process.exit(1)});

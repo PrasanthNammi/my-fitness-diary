@@ -104,8 +104,37 @@ class MainActivity : ComponentActivity() {
     private val saveZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { saveTo(it) }
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        pendingFiles?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+        // Several picked files come as ClipData (parseResult only reads one).
+        val clip = result.data?.clipData
+        val uris = if (result.resultCode == RESULT_OK && clip != null && clip.itemCount > 0) Array(clip.itemCount) { clip.getItemAt(it).uri }
+            else WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        pendingFiles?.onReceiveValue(uris)
         pendingFiles = null
+    }
+
+    // MFD AI "Take photo": the camera app saves into a private cache file, handed back to the page when taken.
+    private var photoUri: Uri? = null
+    private val photoCapture = registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val uri = photoUri
+        pendingFiles?.onReceiveValue(if (taken && uri != null) arrayOf(uri) else null)
+        pendingFiles = null; photoUri = null
+    }
+    private val photoPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchCamera() else { pendingFiles?.onReceiveValue(null); pendingFiles = null }
+    }
+    private fun takePhoto(): Boolean {
+        // The app declares CAMERA (barcodes), so Android requires it for the camera app too.
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchCamera()
+        else photoPermission.launch(Manifest.permission.CAMERA)
+        return true
+    }
+    private fun launchCamera() {
+        try {
+            val dir = java.io.File(cacheDir, "photos").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+            val file = java.io.File(dir, "meal-${System.currentTimeMillis()}.jpg")
+            photoUri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.photos", file)
+            photoCapture.launch(photoUri!!)
+        } catch (e: Exception) { pendingFiles?.onReceiveValue(null); pendingFiles = null; photoUri = null }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -163,7 +192,11 @@ class MainActivity : ComponentActivity() {
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 pendingFiles?.onReceiveValue(null)
                 pendingFiles = callback
-                return try { filePicker.launch(params.createIntent()); true } catch (e: ActivityNotFoundException) { pendingFiles = null; false }
+                // <input capture>: the camera (MFD AI "Take photo"); otherwise the picker, several at once with <input multiple>.
+                if (params.isCaptureEnabled) return takePhoto()
+                val intent = params.createIntent()
+                if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                return try { filePicker.launch(intent); true } catch (e: ActivityNotFoundException) { pendingFiles = null; false }
             }
         }
 

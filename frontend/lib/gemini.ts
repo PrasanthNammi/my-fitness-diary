@@ -81,12 +81,12 @@ export async function saveGeminiKey(raw: string): Promise<void> {
 
 /** A photo sent with a message (JPEG/PNG/WebP as base64, already made small: see MfdAi). */
 export type TurnImage = { mime: string; data: string };
-export type Turn = { role: 'user' | 'model'; text: string; image?: TurnImage };
+export type Turn = { role: 'user' | 'model'; text: string; images?: TurnImage[] };
 
 /** Turns as Gemini wants them: starting with the person, alternating (two in a row are joined). */
 export function alternate(turns: Turn[]): Turn[] {
   const out: Turn[] = [];
-  for (const t of turns) { if (!t.text.trim() && !t.image) continue; const last = out[out.length - 1]; if (last && last.role === t.role) { last.text += '\n' + t.text; if (t.image) last.image = t.image; } else out.push({ ...t }); }
+  for (const t of turns) { if (!t.text.trim() && !t.images?.length) continue; const last = out[out.length - 1]; if (last && last.role === t.role) { last.text += '\n' + t.text; if (t.images?.length) last.images = [...(last.images ?? []), ...t.images]; } else out.push({ ...t }); }
   while (out.length && out[0].role !== 'user') out.shift();
   return out;
 }
@@ -108,7 +108,7 @@ export async function geminiJson<T>(opts: { system: string; turns: Turn[]; schem
   if (!key) throw new GeminiError('key', 'missing');
   const ask = (model: string, schema: boolean) => call(`models/${model}:generateContent`, key, {
     systemInstruction: { parts: [{ text: opts.system + (schema ? '' : `\n\nAnswer with ONLY one JSON object (no other text), in this shape, leaving out fields that don't apply:\n${opts.example ?? JSON.stringify(opts.schema)}`) }] },
-    contents: alternate(opts.turns).map((t) => ({ role: t.role, parts: [{ text: t.text }, ...(t.image ? [{ inline_data: { mime_type: t.image.mime, data: t.image.data } }] : [])] })),
+    contents: alternate(opts.turns).map((t) => ({ role: t.role, parts: [{ text: t.text }, ...(t.images ?? []).map((im) => ({ inline_data: { mime_type: im.mime, data: im.data } }))] })),
     // No "thinking" (a parser, not a puzzle): ~1-2 s instead of 20+ s. Standard JSON Schema via responseJsonSchema.
     generationConfig: { temperature: 0.2, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 }, ...(schema ? { responseJsonSchema: opts.schema } : {}) },
   }, opts.signal);

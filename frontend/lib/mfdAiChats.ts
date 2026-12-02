@@ -6,7 +6,9 @@ const STORE = 'mfd-ai-chats', OLD = 'mfd-ai-chat';
 export interface StoredChat<M = unknown> { id: string; title: string; startedAt: number; updatedAt: number; added: number; msgs: M[] }
 
 const read = (): StoredChat[] => { try { const l = JSON.parse(localStorage.getItem(STORE) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
-const write = (l: StoredChat[]) => { try { localStorage.setItem(STORE, JSON.stringify(l)); } catch { /* full or private mode: not kept */ } };
+// Full storage: keep the chats without their photo thumbnails rather than not at all.
+const noPhotos = (k: string, v: unknown) => (k === 'photo' || k === 'photos' ? undefined : v);
+const write = (l: StoredChat[]) => { try { localStorage.setItem(STORE, JSON.stringify(l)); } catch { try { localStorage.setItem(STORE, JSON.stringify(l, noPhotos)); } catch { /* private mode: not kept */ } } };
 
 /** Chats from the last 7 days, newest first. Older ones are deleted here (every time MFD AI opens). */
 export function loadChats<M = unknown>(now = Date.now()): StoredChat<M>[] {

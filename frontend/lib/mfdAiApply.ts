@@ -65,12 +65,18 @@ export function matchFood(l: FoodLine): FoodLine {
 /** An Indian dish the person hasn't logged before: Katori's values (home version) for the same amount, when the
  *  name is the dish or one of its other names. Gemini's estimate stays otherwise. */
 function matchDish(l: FoodLine): FoodLine {
-  const d = searchDishes(dishesNow(), l.name, 3).find((x) => [x.name, ...x.aliases].some((n) => norm(n) === norm(l.name)) || similar(x.name, l.name) >= 0.75);
+  // Plurals count as the dish ("Rotis", "2 idlis"): compared word by word without the plural ending.
+  const one = (t: string) => norm(t).split(' ').map(plural).join(' ');
+  const d = [...searchDishes(dishesNow(), l.name, 3), ...searchDishes(dishesNow(), one(l.name), 3)]
+    .find((x) => [x.name, ...x.aliases].some((n) => one(n) === one(l.name)) || similar(x.name, l.name) >= 0.75);
   const food = d ? dishFood(d, firstPrep(d)) : null;
   if (!d || !food) return l;
   // Values per unit from Katori's per-100 g; a unit Gemini didn't weigh uses the dish's own unit weight.
   const base = { ...(l.estimate ?? l) };
-  const grams = base.unit === 'g' || base.unit === 'ml' ? 1 : base.grams > 0 ? base.grams : food.servingSize ?? 100;
+  // The dish's own unit ("2 rotis", "1 idli", "1 katori") weighs what Katori says, like in food search; another
+  // unit (a bowl, a plate) keeps Gemini's weight.
+  const own = !!food.servingLabel && plural(norm(base.unit)) === plural(norm(food.servingLabel));
+  const grams = base.unit === 'g' || base.unit === 'ml' ? 1 : own && food.servingSize ? food.servingSize : base.grams > 0 ? base.grams : food.servingSize ?? 100;
   const k = grams / 100;
   return { ...base, name: d.name, grams, kcal: food.kcal * k, p: food.protein * k, c: food.carbs * k, f: food.fat * k, source: 'katori', food, options: l.options, estimate: base };
 }
