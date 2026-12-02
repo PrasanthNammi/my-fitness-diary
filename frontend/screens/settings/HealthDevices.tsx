@@ -7,7 +7,7 @@ import { appVersion, findAppUpdate, type FoundUpdate } from '../../lib/appUpdate
 import { watchSupported } from '../../lib/watch';
 import { ask, tell } from '../../lib/native';
 
-const READS: [string, string][] = [['sleep', 'Sleep'], ['steps', 'Steps'], ['heart', 'Heart rate in workouts'], ['restingHr', 'Resting heart rate'], ['hrv', 'Heart-rate variability'], ['weight', 'Weight'], ['bodyFat', 'Body fat']];
+const READS: [string, string][] = [['sleep', 'Sleep'], ['steps', 'Steps'], ['heart', 'Heart rate in workouts'], ['restingHr', 'Resting heart rate'], ['hrv', 'Heart-rate variability'], ['weight', 'Weight'], ['bodyFat', 'Body fat'], ['activities', 'Runs, walks and rides']];
 const WRITES: [WriteKind, string, string][] = [['workouts', 'Workouts', 'With the heart rate from your watch'], ['food', 'Food', 'Meals with calories and macros']];
 
 function Status({ state }: { state: 'on' | 'off' | 'reconnect' | 'away' | 'none' }) {
@@ -94,7 +94,7 @@ export function HealthDevices() {
           </div>
           {health === null ? <p className="small muted">Checking…</p> : !connected ? (
             <>
-              <p className="small muted hd-text">Sleep, steps, heart rate, resting heart rate, HRV, weight and body fat, for your recovery, weigh-ins and workouts.</p>
+              <p className="small muted hd-text">Sleep, steps, heart rate, resting heart rate, HRV, weight, body fat, and runs, walks and rides, for your recovery, weigh-ins and workouts.</p>
               <button className="btn btn-primary btn-block" disabled={busy === 'connect'} onClick={() => void connect()}>Connect to Health Connect</button>
             </>
           ) : (

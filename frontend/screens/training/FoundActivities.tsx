@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Activity, Bike, Footprints, X } from 'lucide-react';
-import { CARDIO_EXERCISE, CARDIO_LABEL, newActivities, workoutFromActivity, type CardioKind, type FoundActivity } from '../../domain/cardio';
+import { CARDIO_EXERCISE, CARDIO_LABEL, movingSec, newActivities, workoutFromActivity, type CardioKind, type FoundActivity } from '../../domain/cardio';
 import { useDB } from '../../data/store';
 import { exercises, workouts as workoutRepo } from '../../data/repositories';
 import { skipActivity, skippedActivities, useFoundActivities } from '../../lib/health';
@@ -38,7 +38,7 @@ export function FoundActivities() {
             <span className="found-ic"><Icon aria-hidden="true" /></span>
             <span className="grow">
               <b>{a.title?.trim() || CARDIO_LABEL[a.kind]}</b>
-              <span className="tnum">{a.km != null ? `${fmtNum(a.km, 2)} km · ` : ''}{duration((a.end - a.start) / 1000)}</span>
+              <span className="tnum">{a.km != null ? `${fmtNum(a.km, 2)} km · ` : ''}{duration(movingSec(a.speed, (a.end - a.start) / 1000) ?? (a.end - a.start) / 1000)}</span>
               <small className="tnum">{d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · {d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}{apps.length > 1 ? ` · ${a.app}` : ''}</small>
             </span>
             <button className="icon-btn found-skip" aria-label={`Skip ${CARDIO_LABEL[a.kind].toLowerCase()}`} onClick={() => skip(a)}><X /></button>

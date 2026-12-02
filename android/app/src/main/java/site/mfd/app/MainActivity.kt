@@ -247,6 +247,11 @@ class MainActivity : ComponentActivity() {
                 val write = m.optJSONArray("write")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it in Health.WRITE }.toSet() } ?: emptySet()
                 lifecycleScope.launch { connectHealth(id, reply, write) }
             }
+            "healthActivities" -> lifecycleScope.launch {
+                // Runs, walks and rides from other apps (Training → History offers them with Add).
+                val days = m.optLong("days", 14).coerceIn(1, 30)
+                answer(try { JSONObject().put("activities", Health.activities(this@MainActivity, days)) } catch (e: Exception) { JSONObject().put("error", e.javaClass.simpleName) })
+            }
             "healthCheck" -> lifecycleScope.launch {
                 // "What's in Health Connect": asks for read access to every kind first (one Health Connect screen;
                 // the person may allow some or none), then counts. Nothing is kept or sent.

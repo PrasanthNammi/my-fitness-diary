@@ -71,6 +71,13 @@ object Health {
         HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
         HealthPermission.getReadPermission(WeightRecord::class),
         HealthPermission.getReadPermission(BodyFatRecord::class),
+        // 2.2: runs, walks and rides from other apps (Training → History → Add).
+        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(DistanceRecord::class),
+        HealthPermission.getReadPermission(SpeedRecord::class),
+        HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
+        HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+        HealthPermission.getReadPermission(Vo2MaxRecord::class),
     )
     /** Saving to Health Connect, by what the person turned on. */
     val WRITE = mapOf(
@@ -140,7 +147,7 @@ object Health {
     /** Names of the kinds MFD may read, for Settings → Health & devices. */
     suspend fun readable(ctx: Context): List<String> {
         val a = allowed(ctx)
-        return listOf("sleep" to SLEEP, "steps" to STEPS, "heart" to HEART, "restingHr" to RESTING, "hrv" to HRV, "weight" to WEIGHT, "bodyFat" to BODY_FAT)
+        return listOf("sleep" to SLEEP, "steps" to STEPS, "heart" to HEART, "restingHr" to RESTING, "hrv" to HRV, "weight" to WEIGHT, "bodyFat" to BODY_FAT, "activities" to HealthPermission.getReadPermission(ExerciseSessionRecord::class))
             .filter { it.second in a }.map { it.first }
     }
 
@@ -393,6 +400,67 @@ object Health {
         ctx.packageName, "site.mfd.app" -> "MFD"
         "com.hevy" -> "Hevy"
         else -> if (pkg.startsWith("com.android.healthconnect.phone")) "Phone" else try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { pkg }
+    }
+
+
+    // ── Runs, walks and rides from other apps (Samsung Health on the watch…), for Training → History → Add. ──
+    private val CARDIO_TYPES = mapOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING to "running", ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL to "running",
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING to "walking", ExerciseSessionRecord.EXERCISE_TYPE_HIKING to "walking",
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING to "cycling", ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY to "cycling",
+    )
+
+    /** The last `days` days' runs, walks and rides written by other apps (not MFD), newest first, each with what came
+     *  with it from the same app (distance, calories, speed readings, VO2 max, steps) and the heart rate during it
+     *  (from any app: the watch). Kinds the person didn't allow are left out. */
+    suspend fun activities(ctx: Context, days: Long = 14): org.json.JSONArray {
+        val client = HealthConnectClient.getOrCreate(ctx)
+        val granted = client.permissionController.getGrantedPermissions()
+        fun ok(t: KClass<out Record>) = HealthPermission.getReadPermission(t) in granted
+        val out = org.json.JSONArray()
+        if (!ok(ExerciseSessionRecord::class)) return out
+        val end = Instant.now(); val range = TimeRangeFilter.between(end.minus(Duration.ofDays(days)), end)
+        val mine = setOf(ctx.packageName, "site.mfd.app", "site.mfd.app.test")
+        val sessions = readAll(client, ExerciseSessionRecord::class, range, 500)
+            .filter { it.exerciseType in CARDIO_TYPES && it.metadata.dataOrigin.packageName !in mine && Duration.between(it.startTime, it.endTime) <= MAX_WINDOW }
+            .sortedByDescending { it.startTime }.take(30)
+        if (sessions.isEmpty()) return out
+        suspend fun <T : Record> all(t: KClass<T>, limit: Int = 20_000) = if (ok(t)) readAll(client, t, range, limit) else emptyList()
+        val distance = all(DistanceRecord::class); val speed = all(SpeedRecord::class); val total = all(TotalCaloriesBurnedRecord::class)
+        val active = all(ActiveCaloriesBurnedRecord::class); val vo2 = all(Vo2MaxRecord::class)
+        for (x in sessions) {
+            val app = x.metadata.dataOrigin.packageName
+            val s0 = x.startTime; val s1 = x.endTime
+            fun within(a: Instant, b: Instant) = !b.isBefore(s0) && !a.isAfter(s1)
+            fun sec(t: Instant) = Duration.between(s0, t).toMillis() / 1000.0
+            // The part of a record inside the activity (Samsung writes steps in long blocks that span other things).
+            fun share(a: Instant, b: Instant): Double {
+                val all = Duration.between(a, b).toMillis(); if (all <= 0) return if (within(a, b)) 1.0 else 0.0
+                val inside = Duration.between(maxOf(a, s0), minOf(b, s1)).toMillis()
+                return (inside.toDouble() / all).coerceIn(0.0, 1.0)
+            }
+            val km = distance.filter { it.metadata.dataOrigin.packageName == app && within(it.startTime, it.endTime) }.sumOf { it.distance.inKilometers * share(it.startTime, it.endTime) }.takeIf { it > 0 }
+            val kcal = (total.filter { it.metadata.dataOrigin.packageName == app && within(it.startTime, it.endTime) }.sumOf { it.energy.inKilocalories * share(it.startTime, it.endTime) }.takeIf { it > 0 }
+                ?: active.filter { it.metadata.dataOrigin.packageName == app && within(it.startTime, it.endTime) }.sumOf { it.energy.inKilocalories * share(it.startTime, it.endTime) }.takeIf { it > 0 })
+            val sp = speed.filter { it.metadata.dataOrigin.packageName == app && within(it.startTime, it.endTime) }
+                .flatMap { r -> r.samples.filter { !it.time.isBefore(s0) && !it.time.isAfter(s1) }.map { sec(it.time) to it.speed.inKilometersPerHour } }.sortedBy { it.first }
+            val v = vo2.filter { it.metadata.dataOrigin.packageName == app && !it.time.isBefore(s0) && it.time.isBefore(s1.plus(Duration.ofHours(1))) }.maxByOrNull { it.time }?.vo2MillilitersPerMinuteKilogram
+            // Steps aren't offered: Samsung Health shares one step total per day, not per activity.
+            val st: Long? = null
+            val heart = if (HEART in granted) try { heart(ctx, s0, s1).samples } catch (e: Exception) { emptyList() } else emptyList()
+            val speedJson = org.json.JSONArray(); sp.forEach { (t, k) -> speedJson.put(org.json.JSONArray().put(Math.round(t)).put(Math.round(k * 100) / 100.0)) }
+            val heartJson = org.json.JSONArray(); heart.forEach { (t, b) -> heartJson.put(org.json.JSONArray().put(t).put(b)) }
+            out.put(org.json.JSONObject()
+                .put("id", x.metadata.id).put("kind", CARDIO_TYPES[x.exerciseType]).put("title", x.title ?: org.json.JSONObject.NULL).put("app", appName(ctx, app))
+                .put("start", s0.toEpochMilli()).put("end", s1.toEpochMilli())
+                .put("km", km?.let { Math.round(it * 1000) / 1000.0 } ?: org.json.JSONObject.NULL)
+                .put("kcal", kcal?.let { Math.round(it).toDouble() } ?: org.json.JSONObject.NULL)
+                .put("avgKmh", if (sp.isNotEmpty()) Math.round(sp.map { it.second }.average() * 100) / 100.0 else org.json.JSONObject.NULL)
+                .put("maxKmh", sp.maxOfOrNull { it.second }?.let { Math.round(it * 100) / 100.0 } ?: org.json.JSONObject.NULL)
+                .put("vo2max", v ?: org.json.JSONObject.NULL).put("steps", st ?: org.json.JSONObject.NULL)
+                .put("speed", speedJson).put("heart", heartJson))
+        }
+        return out
     }
 
     /** "RUNNING" → "Running", from the library's own EXERCISE_TYPE_ constants. */

@@ -8,16 +8,21 @@ const C=require(out);
 // Pace.
 assert.equal(C.pace(12),'5:00');assert.equal(C.pace(5.3),'11:19');assert.equal(C.pace(0),'–');assert.equal(C.pace(null),'–');
 
-// Splits: 10 km/h for 30 min = 5 km, a split every 6 minutes; readings every 30 s.
-const steady=Array.from({length:60},(_,i)=>[i*30,10]);
+// Splits: 10 km/h for 30 min = 5 km, a split every 6 minutes; a reading every 5 s (a watch workout).
+const steady=Array.from({length:361},(_,i)=>[i*5,10]);
 assert.deepEqual(C.splitsFromSpeed(steady,1800),[[1,360],[1,360],[1,360],[1,360],[1,360]]);
+assert.equal(C.movingSec(steady,1800),1800);
 // Faster second half: the later kilometres are quicker; a part kilometre at the end.
-const two=Array.from({length:40},(_,i)=>[i*30,i<20?8:12]);
+const two=Array.from({length:241},(_,i)=>[i*5,i<120?8:12]);
 const sp=C.splitsFromSpeed(two,1200);assert.equal(sp.length,4);assert.ok(sp[3][0]<1&&sp[3][0]>0,'last part');assert.ok(sp[2][1]<sp[0][1],'faster later');
 assert.equal(Math.round(sp.reduce((n,[k])=>n+k,0)*100)/100,3.33);
-// Too sparse (one reading for a whole run) or too short: no splits.
-assert.equal(C.splitsFromSpeed([[0,10]],1800),null);assert.equal(C.splitsFromSpeed([[0,10],[60,10]],120),null);
-console.log('PASS cardio splits: per km from speed readings, last part, none when sparse or under half a km');
+// A 5-minute pause (no readings) counts neither time nor distance: same splits, 5 minutes less moving time.
+const paused=steady.map(([t,v])=>[t<900?t:t+300,v]);
+assert.deepEqual(C.splitsFromSpeed(paused,2100),[[1,360],[1,360],[1,360],[1,360],[0.99,355]],'the 5 s before the pause are lost, nothing more');assert.equal(C.movingSec(paused,2100),1795);
+// Too sparse (a reading a minute, like an auto-detected walk) or too short: no splits, no moving time.
+assert.equal(C.splitsFromSpeed(Array.from({length:30},(_,i)=>[i*60,10]),1800),null);assert.equal(C.movingSec(Array.from({length:30},(_,i)=>[i*60,10]),1800),null);
+assert.equal(C.splitsFromSpeed([[0,10],[5,10]],10),null);
+console.log('PASS cardio splits: per km from speed readings on the moving clock (pauses left out), last part, none when sparse or under half a km');
 
 // A found run becomes one Running exercise with distance and time, its heart rate and its details.
 const T0=1_764_000_000_000;
@@ -25,9 +30,9 @@ const run={id:'hc-1',kind:'running',title:null,app:'Samsung Health',start:T0,end
  speed:steady,heart:Array.from({length:1800},(_,i)=>[i,120+i%40])};
 const w=C.workoutFromActivity(run,'running','w1','s1');
 assert.equal(w.title,'Running');assert.equal(w.exercises[0].exerciseId,'running');assert.equal(w.exercises[0].tracking,'distance_time');
-assert.deepEqual([w.exercises[0].sets[0].distanceKm,w.exercises[0].sets[0].timeSec,w.exercises[0].sets[0].done],[5.02,1800,true]);
+assert.deepEqual([w.exercises[0].sets[0].distanceKm,w.exercises[0].sets[0].timeSec,w.exercises[0].sets[0].done],[5.02,1800,true]);assert.equal(w.cardio.movingSec,1800);
 assert.equal(w.heartRate.interval,15);assert.equal(w.heartRate.source,'health');assert.equal(w.cardio.healthId,'hc-1');
-assert.equal(Math.round(w.cardio.avgKmh*100)/100,10.04,'average from distance and time when the app gave none');assert.equal(w.cardio.splits.length,5);
+assert.equal(Math.round(w.cardio.avgKmh*100)/100,10.04,'average from distance and moving time');assert.equal(w.cardio.splits.length,5);
 assert.equal(C.workoutFromActivity({...run,kind:'cycling'},'cycling','w2','s2').cardio.splits,null,'rides: speed, no splits');
 console.log('PASS cardio workout: one distance-and-time exercise, heart rate in 15 s steps, details kept');
 
