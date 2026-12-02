@@ -8,6 +8,7 @@ import { exerciseName, exercises, training, workouts } from '../../data/reposito
 import { countSets, workingVolume } from '../../domain/training';
 import { duration, fmtVolume } from '../../lib/format';
 import { ExerciseThumb } from './ExercisePicker';
+import { FoundActivities } from './FoundActivities';
 import { navigate } from '../../lib/router';
 import { blockSummary, FolderChoice, folderNameError, resolveFolderChoice, type FolderChoiceValue } from './common';
 import { RenameSheet } from './ActiveWorkout';
@@ -187,13 +188,14 @@ function WorkoutHistory({ onStart }: { onStart: () => void }) {
   const list = useMemo(() => [...all].sort((a, b) => b.startedAt - a.startedAt), [all]);
   // A workout done without the app, or a second one that day (the afternoon run), typed in afterwards.
   const logPast = <button className="btn btn-soft btn-block history-log-past" onClick={() => navigate('/training/history/new')}><Plus aria-hidden="true" />Log a past workout</button>;
-  if (!list.length) return <><Empty icon={ClipboardList} title="No workouts yet" action={<button className="btn btn-primary" onClick={onStart}><Play aria-hidden="true" />Start a workout</button>} />{logPast}</>;
+  if (!list.length) return <><FoundActivities /><Empty icon={ClipboardList} title="No workouts yet" action={<button className="btn btn-primary" onClick={onStart}><Play aria-hidden="true" />Start a workout</button>} />{logPast}</>;
   const monthOf = (t: number) => new Date(t).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const counts = new Map<string, number>();
   for (const w of list) counts.set(monthOf(w.startedAt), (counts.get(monthOf(w.startedAt)) ?? 0) + 1);
   let previous = '';
   return (
     <div className="history-list">
+      <FoundActivities />
       {logPast}
       {list.slice(0, shown).map((w) => {
         const month = monthOf(w.startedAt), head = month !== previous;

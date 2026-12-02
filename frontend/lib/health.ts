@@ -11,6 +11,7 @@ import { addDays, todayISO } from './format';
 import { appVersion, newer } from './appUpdate';
 import { ask, inApp } from './native';
 import { engine } from '../adapters/engine';
+import type { FoundActivity } from '../domain/cardio';
 
 export const HEALTH_FROM = '1.4';
 const KEY = 'mfd-health', DAYS = 7, EVERY_MS = 10 * 60_000;
@@ -160,4 +161,20 @@ export function installHealthWrites() {
   document.addEventListener('visibilitychange', visible);
   soon();
   return () => { off(); clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
+}
+
+// ── Runs, walks and rides from Health Connect (Android app 2.2+) ─────────────
+const SKIP_KEY = 'mfd-health-skipped';
+/** Activity ids the person skipped on this phone (Health Connect is read on this phone only). */
+export function skippedActivities(): string[] { try { const v = JSON.parse(localStorage.getItem(SKIP_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(-200) : []; } catch { return []; } }
+export function skipActivity(id: string) { try { localStorage.setItem(SKIP_KEY, JSON.stringify([...skippedActivities(), id].slice(-200))); } catch { /* per device */ } }
+/** Runs, walks and rides of the last 14 days written by other apps (Samsung Health on the watch…). */
+export function useFoundActivities(): FoundActivity[] {
+  const demo = typeof window !== 'undefined' ? (window as unknown as { __mfdFoundDemo?: FoundActivity[] }).__mfdFoundDemo : undefined;
+  const [found, setFound] = useState<FoundActivity[]>(demo ?? []);
+  useEffect(() => {
+    if (demo || !healthCheckSupported() || read() !== 'on') return;
+    void ask<{ activities?: FoundActivity[] }>('healthActivities', { days: 14 }, 30_000).then((r) => setFound(Array.isArray(r.activities) ? r.activities : [])).catch(() => undefined);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return found;
 }

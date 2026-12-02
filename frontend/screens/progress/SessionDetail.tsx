@@ -10,6 +10,8 @@ import { volumeParts } from '../training/ActiveWorkout';
 import { duration, fmtNum, fmtVolume, kgTo, longDate, mss } from '../../lib/format';
 import { navigate } from '../../lib/router';
 import { HeartRateCard, useHeartFromHealth } from './HeartRate';
+import { CardioCard } from './CardioCard';
+import { avgKmh, pace } from '../../domain/cardio';
 import { ExercisePage } from '../training/ExercisePage';
 import type { Exercise } from '../../domain/types';
 
@@ -38,11 +40,21 @@ export function SessionDetail({ id }: { id: string }) {
       </>} />
       <div className="screen">
         <p className="small muted" style={{ margin: '10px 0 6px' }}>{longDate(w.startedAt)}</p>
-        <div className="wo-summary three">
-          <div><div className="k">Duration</div><div className="v">{duration((w.endedAt - w.startedAt) / 1000)}</div></div>
-          <div><div className="k">Volume</div><div className="v">{volumeParts(fmtVolume(workingVolume(w.exercises), unit))}</div></div>
-          <div><div className="k">Sets</div><div className="v">{sets}</div></div>
-        </div>
+        {w.cardio ? (
+          // A run, walk or ride from Health Connect: distance and pace instead of volume and sets.
+          <div className="wo-summary three">
+            <div><div className="k">Duration</div><div className="v">{duration((w.endedAt - w.startedAt) / 1000)}</div></div>
+            <div><div className="k">Distance</div><div className="v">{w.cardio.km != null ? <>{fmtNum(w.cardio.km, 2)}<small> km</small></> : '–'}</div></div>
+            <div><div className="k">{w.cardio.kind === 'cycling' ? 'Avg speed' : 'Avg pace'}</div><div className="v">{w.cardio.kind === 'cycling' ? <>{fmtNum(avgKmh(w.cardio, (w.endedAt - w.startedAt) / 1000) ?? 0, 1)}<small> km/h</small></> : <>{pace(avgKmh(w.cardio, (w.endedAt - w.startedAt) / 1000))}<small> /km</small></>}</div></div>
+          </div>
+        ) : (
+          <div className="wo-summary three">
+            <div><div className="k">Duration</div><div className="v">{duration((w.endedAt - w.startedAt) / 1000)}</div></div>
+            <div><div className="k">Volume</div><div className="v">{volumeParts(fmtVolume(workingVolume(w.exercises), unit))}</div></div>
+            <div><div className="k">Sets</div><div className="v">{sets}</div></div>
+          </div>
+        )}
+        <CardioCard w={w} />
         <HeartRateCard w={w} />
         {w.exercises.map((b) => {
           const labels = setLabels(b.sets);

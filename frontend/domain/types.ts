@@ -152,6 +152,8 @@ export interface Workout {
   addedBy?: AddedBy;
   /** Heart rate during the workout (from the MFD watch app or Health Connect). */
   heartRate?: HeartRateSeries;
+  /** A run, walk or ride added from Health Connect: distance, pace, calories… (domain/cardio.ts). */
+  cardio?: import('./cardio').CardioDetails;
 }
 
 /** Heart rate as evenly spaced averages: `bpm[i]` covers seconds i×interval to (i+1)×interval from the start (0 = no reading). */
