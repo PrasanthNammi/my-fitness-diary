@@ -1,9 +1,9 @@
-// MFD AI: Gemini's answer → cards (out-of-range values dropped, never a future day, advice gives no cards), the model
+// MFD AI: Gemini's answer → cards (out-of-range values dropped, only food up to 7 days ahead, advice gives no cards), the model
 // pick from the key's list, and "Add" / Undo for every card on an example diary (estimate vs saved food, water,
 // weight, workout, routine with a new folder, start a routine), plus the CSP that lets the app reach Gemini.
 const assert=require('assert/strict'),esbuild=require('esbuild'),path=require('path'),os=require('os'),fs=require('fs');
 const out=path.join(os.tmpdir(),'mfd-ai-test.cjs');
-esbuild.buildSync({stdin:{contents:`export {parseAnswer,systemPrompt,RESPONSE_SCHEMA,cardSummary} from './frontend/domain/mfdAi';export {pickFlash,flashOrder,maskedKey,saveGeminiKey,geminiErrorText,geminiErrorDetail,geminiKey,geminiJson,alternate,jsonIn} from './frontend/lib/gemini';export {applyCard,resolveCard} from './frontend/lib/mfdAiApply';export {getDB} from './frontend/data/store';export {nutrientsFor} from './frontend/domain/nutrition';`,resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'cjs',outfile:out,logLevel:'silent'});
+esbuild.buildSync({stdin:{contents:`export {parseAnswer,systemPrompt,RESPONSE_SCHEMA,cardSummary,addDays} from './frontend/domain/mfdAi';export {pickFlash,flashOrder,maskedKey,saveGeminiKey,geminiErrorText,geminiErrorDetail,geminiKey,geminiJson,alternate,jsonIn} from './frontend/lib/gemini';export {applyCard,resolveCard,withOwnFood,withEstimate} from './frontend/lib/mfdAiApply';export {getDB} from './frontend/data/store';export {nutrientsFor} from './frontend/domain/nutrition';`,resolveDir:process.cwd(),loader:'ts'},bundle:true,platform:'node',format:'cjs',outfile:out,logLevel:'silent'});
 const ex=(id,name)=>({id,name,primaryMuscle:'Chest',secondaryMuscles:[],equipment:'Barbell',tracking:'weight_reps',source:'mfd',sourceRef:null,mediaUrl:null});
 let state={profile:{onboarded:true,name:'Test',sex:'male',height:180,activity:1.55,goal:'Maintain',days:3},sessions:[],meals:[],products:[],weights:[{id:'w1',date:'2026-11-19',kg:72.9}],checkins:[],water:{},active:null,folders:[],routines:[],
   mfdExercises:[{...ex('onearm','Cable One Arm Tricep Extension'),entry:{aliases:['Triceps Pushdown (Single Arm, Underhand)'],search_terms:['triceps pushdown','tricep pushdown']}},ex('bench','Bench Press (Barbell)'),ex('pulldown','Lat Pulldown (Cable)'),{...ex('push','Triceps Pushdown'),entry:{aliases:['tricep pushdown','cable pushdown'],search_terms:['triceps pushdown','tris pushdown']}},{...ex('rope','Triceps Rope Pushdown'),entry:{aliases:['rope pushdown'],search_terms:['triceps pushdown']}},ex('latdb','Lateral Raise (Dumbbell)'),ex('latcab','Lateral Raise (Cable)')]},v=0,subs=[];
@@ -18,9 +18,12 @@ let p=M.parseAnswer({reply:'My estimate. Look right?',items:[{kind:'food',meal:'
 assert.equal(p.cards.length,6,'bad food lines, a 5 kg weight and unknown kinds are dropped');
 assert.deepEqual(p.cards[0].lines.map(l=>l.name),['Eggs, boiled'],'empty name and 99999 kcal dropped');
 assert.equal(p.cards[0].meal,'breakfast');assert.equal(p.cards[0].lines[0].source,'estimate');
-assert.equal(p.cards[3].day,T,'a future day becomes today');assert.equal(p.cards[3].kind,'food');
+assert.equal(p.cards[3].day,M.addDays(T,3),'food can be planned ahead');assert.equal(p.cards[3].kind,'food');
 assert.deepEqual(p.cards[4],{kind:'checkin',day:T,sleep:7.5,energy:4,soreness:undefined},'sleep in half hours; soreness 9 dropped');
 assert.deepEqual(p.cards[5].values,{waist:81});
+// Only food goes ahead, at most 7 days; anything else in the future (or food further ahead) becomes today.
+{const f=M.parseAnswer({items:[{kind:'food',day_offset:7,meal:'dinner',foods:[{name:'Rice',qty:1,unit:'g',grams_per_unit:1,kcal_per_unit:1.3}]},{kind:'food',day_offset:8,meal:'dinner',foods:[{name:'Rice',qty:1,unit:'g',grams_per_unit:1,kcal_per_unit:1.3}]},{kind:'weight',day_offset:2,kg:72},{kind:'workout',day_offset:1,title:'Run',exercises:[{name:'Running',sets:[{km:5,seconds:1500}]}]}]},T);
+ assert.deepEqual(f.cards.map(c=>c.day),[M.addDays(T,7),T,T,T]);}
 p=M.parseAnswer({reply:'I only log. For trends and advice, ask ChatGPT or Claude.',items:[]},T);assert.equal(p.cards.length,0);
 p=M.parseAnswer({reply:'Updated.',replaces_previous:true,items:[{kind:'food',day_offset:-1,foods:[{name:'Toast',qty:1,unit:'slice',grams_per_unit:30,kcal_per_unit:80}]}]},T);
 assert.equal(p.replaces,true);assert.equal(p.cards[0].day,'2026-11-23','yesterday');assert.equal(p.cards[0].meal,'snacks','no meal → snacks');
@@ -85,6 +88,14 @@ assert.equal(d.diary[0].meal,'breakfast');assert.equal(d.diary[0].addedBy,undefi
 // The same food again now matches the saved (eaten) one.
 const again=M.resolveCard(M.parseAnswer({reply:'',items:[{kind:'food',foods:[{name:'eggs boiled',qty:3,unit:'large',grams_per_unit:55,kcal_per_unit:90}]}]},T).cards[0]);
 assert.equal(again.lines[0].source,'mine');assert.equal(Math.round(again.lines[0].kcal),78,'saved food numbers win over a new estimate');
+// Several of the person's own foods fit ("oats"): offered to pick from, the estimate kept until one is picked.
+const oats=['Rolled oats','Overnight oats'].map(name=>M.applyCard(M.resolveCard({kind:'food',day:T,meal:'breakfast',lines:[{name,qty:1,unit:'bowl',grams:60,kcal:name==='Rolled oats'?228:300,p:8,c:40,f:5,source:'estimate'}]})));
+const ask=M.resolveCard(M.parseAnswer({reply:'',items:[{kind:'food',meal:'breakfast',foods:[{name:'Oats',qty:2,unit:'bowl',grams_per_unit:50,kcal_per_unit:190}]}]},T).cards[0]).lines[0];
+assert.equal(ask.source,'estimate');assert.deepEqual(ask.options.map(f=>f.name).sort(),['Overnight oats','Rolled oats']);
+const picked=M.withOwnFood(ask,ask.options.find(f=>f.name==='Overnight oats'));
+assert.deepEqual([picked.name,picked.source,picked.qty,Math.round(picked.kcal)],['Overnight oats','mine',2,300],'its own numbers per serving (a bowl), same amount');
+const back=M.withEstimate({...picked,qty:3});assert.deepEqual([back.name,back.source,back.qty,back.kcal,back.options.length],['Oats','estimate',3,190,2],'back to the estimate, amount kept');
+oats.forEach(o=>o.undo());
 a.undo();assert.equal(M.getDB().diary.length,0,'Undo removes both');
 
 a=M.applyCard({kind:'water',day:T,ml:500});assert.equal(M.getDB().water[T],500);M.applyCard({kind:'water',day:T,ml:250});a.undo();assert.equal(M.getDB().water[T],250);

@@ -39,17 +39,41 @@ export const zoneIndex = (bpm: number, max: number) => {
 export const heartPoints = (hr: HeartRateSeries) =>
   hr.bpm.flatMap((bpm, i) => (bpm > 0 ? [{ t: (i + 0.5) * hr.interval, bpm }] : []));
 
-/** Seconds spent in each zone. */
-export function zoneSeconds(hr: HeartRateSeries, max: number): number[] {
-  const out = HR_ZONES.map(() => 0);
-  for (const bpm of hr.bpm) if (bpm > 0) out[zoneIndex(bpm, max)]! += hr.interval;
+/** Longest pause between two readings that is drawn and counted as a straight line between them. Watches outside a
+ *  workout mode measure about once a minute (sometimes every few minutes); longer silences stay gaps. */
+export const MAX_GAP_SEC = 600;
+
+/** Every step of the series with a value: readings as they are, and steps between two readings at most
+ *  MAX_GAP_SEC apart filled in a straight line (`est`). Steps before the first or after the last reading stay empty. */
+export function filledPoints(hr: HeartRateSeries): { t: number; bpm: number; est: boolean }[] {
+  const out: { t: number; bpm: number; est: boolean }[] = [];
+  let prev = -1;
+  hr.bpm.forEach((bpm, i) => {
+    if (bpm <= 0) return;
+    if (prev >= 0 && i - prev > 1 && (i - prev) * hr.interval <= MAX_GAP_SEC) {
+      const a = hr.bpm[prev]!;
+      for (let k = prev + 1; k < i; k++) out.push({ t: (k + 0.5) * hr.interval, bpm: Math.round(a + ((bpm - a) * (k - prev)) / (i - prev)), est: true });
+    }
+    out.push({ t: (i + 0.5) * hr.interval, bpm, est: false });
+    prev = i;
+  });
   return out;
 }
 
-/** Average and maximum between two times (seconds from the start), or null without readings. */
-export function heartBetween(hr: HeartRateSeries, from: number, to: number): { avg: number; max: number } | null {
-  const x = heartPoints(hr).filter((p) => p.t >= from && p.t < to).map((p) => p.bpm);
-  return x.length ? { avg: Math.round(x.reduce((a, b) => a + b, 0) / x.length), max: Math.max(...x) } : null;
+/** Seconds spent in each zone (gaps up to MAX_GAP_SEC count with the line between their readings). */
+export function zoneSeconds(hr: HeartRateSeries, max: number): number[] {
+  const out = HR_ZONES.map(() => 0);
+  for (const p of filledPoints(hr)) out[zoneIndex(p.bpm, max)]! += hr.interval;
+  return out;
+}
+
+/** Lowest reading. */
+export const heartMin = (hr: HeartRateSeries) => Math.min(...hr.bpm.filter((b) => b > 0));
+
+/** Average, lowest and highest between two times (seconds from the start), or null without values there. */
+export function heartBetween(hr: HeartRateSeries, from: number, to: number): { avg: number; max: number; min: number } | null {
+  const x = filledPoints(hr).filter((p) => p.t >= from && p.t < to).map((p) => p.bpm);
+  return x.length ? { avg: Math.round(x.reduce((a, b) => a + b, 0) / x.length), max: Math.max(...x), min: Math.min(...x) } : null;
 }
 
 export type ExerciseSection = { exerciseId: string; start: number; end: number };

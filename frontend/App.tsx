@@ -92,6 +92,7 @@ function Routes({ route }: { route: string[] }) {
       if (b === 'routine' && c === 'new') return <RoutineEditor key={`new-${d}`} routineId={null} folderId={d && d !== 'root' ? d : null} />;
       if (b === 'routine' && c === 'edit' && d) return <RoutineEditor key={d} routineId={d} folderId={null} />;
       if (b === 'routine' && c === 'view' && d) return <RoutineOverview key={d} routineId={d} />;
+      if (b === 'history' && c === 'new') return <WorkoutEditor key="new" id="new" />;
       if (b === 'history' && c && d === 'edit') return <WorkoutEditor key={c} id={c} />;
       if (b === 'history' && c && d === 'heart') return <HeartRatePage id={c} />;
       if (b === 'history' && c) return <SessionDetail id={c} />;

@@ -35,13 +35,29 @@ function portion(f: Food, l: FoodLine, qty = l.qty): { amount: number; unit: Por
   if (f.servingSize) return { amount: qty * (l.grams / f.servingSize), unit: 'serving' };
   return { amount: qty * l.grams, unit: f.refUnit };
 }
-/** Uses a saved food's own numbers when one matches the name closely. */
+/** The line with a food of the person's own: its numbers for the same amount (they win over the estimate). */
+export function withOwnFood(l: FoodLine, food: Food): FoodLine {
+  const base = { ...(l.estimate ?? l), qty: l.qty };
+  const one = portion(food, base, 1), nu = nutrientsFor(food, one.amount, one.unit);
+  return { ...base, name: food.name, kcal: nu.kcal, p: nu.protein, c: nu.carbs, f: nu.fat, source: 'mine', food, options: l.options, estimate: base };
+}
+/** Back to Gemini's estimate. */
+export const withEstimate = (l: FoodLine): FoodLine => ({ ...(l.estimate ?? l), qty: l.qty, options: l.options, estimate: l.estimate ?? l });
+
+/** The person's foods that fit the name: the same name, a close one, or every word asked for ("oats" → "Rolled
+ *  oats", "Overnight oats"). Best first, then most recently eaten; at most 4. A close single match is used right
+ *  away (as before); several are offered to pick from. */
 export function matchFood(l: FoodLine): FoodLine {
-  let best: Food | undefined, score = 0;
-  for (const f of ownFoods()) { const s = norm(f.name) === norm(l.name) ? 1 : similar(f.name, l.name); if (s > score) { score = s; best = f; } }
-  if (!best || score < 0.75) return l;
-  const one = portion(best, l, 1), nu = nutrientsFor(best, one.amount, one.unit);
-  return { ...l, name: best.name, kcal: nu.kcal, p: nu.protein, c: nu.carbs, f: nu.fat, source: 'mine', food: best };
+  const want = [...words(l.name)].map(plural);
+  const scored = ownFoods().map((f, recent) => {
+    const name = new Set([...words(f.name)].map(plural));
+    const s = norm(f.name) === norm(l.name) ? 1 : Math.max(similar(f.name, l.name), want.length && want.every((w) => name.has(w)) ? 0.6 : 0);
+    return { f, s, recent };
+  }).filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s || a.recent - b.recent).slice(0, 4);
+  if (!scored.length) return l;
+  const options = scored.map((x) => x.f), best = scored[0]!;
+  const line: FoodLine = { ...l, options: options.length > 1 || best.s < 0.75 ? options : undefined, estimate: l };
+  return best.s >= 0.75 ? withOwnFood(line, best.f) : line;
 }
 /** The estimate as a diary food (its own snapshot, like every diary entry). */
 function estimateFood(l: FoodLine): { food: Food; amount: number; unit: PortionUnit } {

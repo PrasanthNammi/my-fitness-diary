@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Check, Minus, Pause, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
 import type { RestTimer, SetEntry, SetType, TrackingMode } from '../../domain/types';
 import { SET_TYPE_LABEL, TRACKING_LABEL, timerRemaining, timerState } from '../../domain/training';
 import { Sheet } from '../../components/ui';
-import { mss, parseMss } from '../../lib/format';
+import { mss } from '../../lib/format';
+import { WheelPicker } from '../../components/WheelPicker';
 import { useNow } from '../../lib/hooks';
 import { TRACKING_MODES } from '../../data/repositories';
+
+/** Rest wheel: Off, every 5 seconds up to a minute, then every 15 seconds up to 10 minutes. */
+const REST_STEPS = [0, ...Array.from({ length: 12 }, (_, i) => (i + 1) * 5), ...Array.from({ length: 36 }, (_, i) => 75 + i * 15)] as const;
+const restText = (s: number) => (s === 0 ? 'Off' : s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`);
 
 const TYPE_ORDER: SetType[] = ['warmup', 'normal', 'failure', 'drop'];
 const TYPE_BADGE: Record<SetType, string> = { warmup: 'W', normal: '1', failure: 'F', drop: 'D' };
@@ -109,33 +114,9 @@ export function RestSheet({
   onPause?: () => void;
   onReset?: () => void;
 }) {
-  const [text, setText] = useState(mss(durationSec));
-  const [error, setError] = useState<string | null>(null);
   const live = !!timer;
   const now = useNow(250, open && live);
-  useEffect(() => {
-    if (open) {
-      setText(mss(durationSec));
-      setError(null);
-    }
-  }, [open, durationSec]);
-
-  const commit = (raw: string) => {
-    const v = parseMss(raw);
-    if (v === null || v > 3600) {
-      setError('Enter a time like 2:30 (up to 60:00).');
-      return;
-    }
-    setError(null);
-    onDuration(v);
-    setText(mss(v));
-  };
-  const set = (sec: number) => {
-    const v = Math.max(0, Math.min(3600, sec));
-    onDuration(v);
-    setText(mss(v));
-    setError(null);
-  };
+  const set = (sec: number) => onDuration(Math.max(0, Math.min(3600, sec)));
   const state = timerState(timer, now);
   const remaining = timerRemaining(timer, now);
 
@@ -150,35 +131,11 @@ export function RestSheet({
             <div className="small muted">{state === 'running' ? 'Resting' : state === 'paused' ? 'Paused' : state === 'done' ? 'Rest over' : 'Ready'}</div>
           </div>
         )}
-        <div className="field">
-          <label htmlFor="rest-input">Rest duration</label>
-          <div className="row">
-            <button className="icon-btn" style={{ border: '1px solid var(--line)' }} aria-label="Subtract 15 seconds" onClick={() => set(durationSec - 15)}>
-              <Minus />
-            </button>
-            <input
-              id="rest-input"
-              className="input tnum"
-              style={{ textAlign: 'center', fontWeight: 700 }}
-              value={text}
-              inputMode="text"
-              autoComplete="off"
-              aria-invalid={!!error}
-              aria-describedby="rest-hint"
-              onChange={(e) => setText(e.target.value)}
-              onBlur={(e) => commit(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            />
-            <button className="icon-btn" style={{ border: '1px solid var(--line)' }} aria-label="Add 15 seconds" onClick={() => set(durationSec + 15)}>
-              <Plus />
-            </button>
-          </div>
-          {error ? <div className="err" role="alert">{error}</div> : <div id="rest-hint" className="hint">m:ss — for example 2:30</div>}
-        </div>
+        <WheelPicker values={REST_STEPS} value={durationSec} label="Rest duration" format={restText} onChange={set} />
         <div className="chips">
           {[60, 90, 120, 180].map((p) => (
             <button key={p} className="chip" aria-pressed={durationSec === p} onClick={() => set(p)}>
-              {p < 120 ? `${p}s` : mss(p)}
+              {mss(p)}
             </button>
           ))}
           <button className="chip" aria-pressed={durationSec === 0} onClick={() => set(0)}>Off</button>

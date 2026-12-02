@@ -157,7 +157,7 @@ export function FriendsScreen({view}:{view:View}){
 
  const syncNote=syncState!=='saved'&&<p className="social-sync-note" role="status">{syncState==='pending'?'Your latest edits are on this device; cloud sync is pending.':syncState==='offline'?'Offline · your new workouts will reach friends after syncing.':'Cloud sync needs attention. Your local workouts are preserved.'}</p>;
  const sheets=<>
-  <CopyWorkoutSheet workout={copy?.w??null} extraExercises={copy?.extra} onClose={()=>setCopy(null)}/>
+  <CopyWorkoutSheet workout={copy?.w??null} extraExercises={copy?.extra} fromFriend onClose={()=>setCopy(null)}/>
   <PeopleSheet open={people} onClose={()=>setPeople(false)} uid={uid!} profiles={profiles} links={links} friend={friend} avatar={avatar} onOpen={openProfile} onChat={openChat} onRequest={request} onAccept={accept} onCancel={cancel} busy={busy}/>
   <Sheet open={inbox} onClose={()=>setInbox(false)} title="Inbox">
    <div className="social-list">{profiles.filter(p=>friend(p.user_id)).sort((a,b)=>unread.filter(m=>m.sender===b.user_id).length-unread.filter(m=>m.sender===a.user_id).length).map(p=>{const n=unread.filter(m=>m.sender===p.user_id).length;return <button key={p.user_id} className="social-person" onClick={()=>openChat(p)}>{avatar(p)}<span className="grow"><span className="name">{p.display_name}</span><span className={'sub'+(n?' strong':'')}>{n?`${n} new ${n===1?'message':'messages'}`:'@'+p.username}</span></span>{n>0&&<span className="count-badge static">{n}</span>}</button>})}

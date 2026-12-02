@@ -118,8 +118,10 @@ const diary=(name,n)=>({profile:{name,cal:2200,protein:130,carbs:260,fat:70,days
  assert.deepEqual((await rpc('list_exercises',b({to:'2026-10-31'}))).data.map(e=>[e.exercise,e.muscle_group]),[['Bench Press','Chest'],['Dips','Chest']]);
  const mv=(await rpc('muscle_volume',b({from:'2026-10-01',to:'2026-10-31'}))).data;assert.deepEqual(mv.totals,{Chest:135});assert.deepEqual(mv.unclassified,[]);
  assert.equal(mv.weeks.reduce((n,w)=>n+w.working_sets.Chest,0),135);
+ // "New" means within 30 days of the connection's today; the example records are from October 2026.
+ const K30='2026-11-29';
  const pr=(await rpc('personal_records',b({to:'2026-10-31'}))).data.records.find(r=>r.exercise==='Bench Press');
- assert.deepEqual([pr.sessions,Number(pr.heaviest.kg),pr.heaviest.date,Number(pr.best_est_1rm.kg),pr.best_est_1rm.set,pr.new_in_last_30_days],[30,89,day(30),103.8,'89 kg x 5',true]);
+ assert.deepEqual([pr.sessions,Number(pr.heaviest.kg),pr.heaviest.date,Number(pr.best_est_1rm.kg),pr.best_est_1rm.set,pr.new_in_last_30_days],[30,89,day(30),103.8,'89 kg x 5',prof.today<=K30]);
  const sg=(await rpc('exercise_progress',b({exercise:'Bench Press',to:'2026-10-31'}))).data.suggestion;assert.equal(Number(sg.next_kg),89);assert.match(sg.reason,/one more rep/);
  {const one=(await rpc('exercise_progress',b({exercise:'Bench Press',from:'2026-10-30',to:'2026-10-30'}))).data.suggestion;assert.equal(Number(one.next_kg),89);assert.match(one.reason,/Stay at 89 kg/);}
  // Date rules: older days only when empty; yesterday/today open; meals up to 2 days ahead; no future workouts/weights.

@@ -9,7 +9,7 @@ import { useDB } from '../../data/store';
 import { Sheet, toast } from '../../components/ui';
 import { todayISO } from '../../lib/format';
 import { forgetGeminiKey, geminiErrorDetail, geminiErrorText, geminiJson, geminiKey, maskedKey, saveGeminiKey, type Turn } from '../../lib/gemini';
-import { applyCard, folderNames, resolveCard, type Applied } from '../../lib/mfdAiApply';
+import { applyCard, folderNames, resolveCard, withEstimate, withOwnFood, type Applied } from '../../lib/mfdAiApply';
 import { chatDay, deleteAllChats, deleteChat, loadChats, saveChat, type StoredChat } from '../../lib/mfdAiChats';
 import { SwipeRow } from '../../components/SwipeRow';
 import { MEALS, MEAL_LABEL, RESPONSE_EXAMPLE, RESPONSE_SCHEMA, addDays, cardSummary, parseAnswer, systemPrompt, type Card, type Ex, type FoodLine } from '../../domain/mfdAi';
@@ -165,6 +165,7 @@ function CardView({ c, canUndo, onEdit, onAdd, onUndo, onChange }: { c: CardStat
   if (card.kind === 'food') {
     const t = totals(card.lines), mac = t.p * 4 + t.c * 4 + t.f * 9 || 1, estimated = card.lines.some((l) => l.source === 'estimate');
     const step = (l: FoodLine) => (l.unit === 'g' || l.unit === 'ml' ? 10 : l.qty < 1 || l.unit === 'cup' ? 0.5 : 1);
+    const setLine = (i: number, l: FoodLine) => onEdit({ ...card, lines: card.lines.map((x, j) => (j === i ? l : x)) });
     const setQty = (i: number, d: number) => onEdit({ ...card, lines: card.lines.map((l, j) => (j === i ? { ...l, qty: Math.max(step(l), Math.round((l.qty + d) * 100) / 100) } : l)) });
     return <div className="mfdai-card">
       <div className="mfdai-cardtop">
@@ -183,6 +184,10 @@ function CardView({ c, canUndo, onEdit, onAdd, onUndo, onChange }: { c: CardStat
           {ask ? <span className="mfdai-step" role="group" aria-label={`${l.name} amount`}>
             <button aria-label="Less" onClick={() => setQty(i, -step(l))}><Minus /></button><b className="tnum">{g ? r(l.qty) : l.qty}</b><button aria-label="More" onClick={() => setQty(i, step(l))}><Plus /></button>
           </span> : <span className="mfdai-qty tnum">{g ? `${r(l.qty)} ${l.unit}` : `${l.qty} ${l.unit}`}</span>}
+          {ask && l.options?.length ? <div className="mfdai-pick chips" role="group" aria-label={`Which ${l.estimate?.name ?? l.name}?`}>
+            {l.options.map((f) => <button key={f.id} type="button" className="chip" aria-pressed={l.food?.id === f.id} onClick={() => setLine(i, withOwnFood(l, f))}><Database aria-hidden="true" />{f.name}</button>)}
+            <button type="button" className="chip" aria-pressed={l.source === 'estimate'} onClick={() => setLine(i, withEstimate(l))}><Sparkles aria-hidden="true" />Estimate</button>
+          </div> : null}
         </div>; })}
       </div>
       <Actions {...act} />
