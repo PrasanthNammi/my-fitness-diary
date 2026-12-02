@@ -70,6 +70,17 @@ class MainActivity : ComponentActivity() {
         reply.postMessage(JSONObject().put("id", id).put("granted", ok).put("writable", org.json.JSONArray(writable.toList())).toString())
     }
 
+    // "What's in Health Connect": the same permission screen for the check's kinds, then the count.
+    private var pendingCheck: Pair<Int, JavaScriptReplyProxy>? = null
+    private val checkPermission = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+        val (id, reply) = pendingCheck ?: return@registerForActivityResult
+        pendingCheck = null
+        lifecycleScope.launch {
+            val r = try { Health.check(this@MainActivity) } catch (e: Exception) { JSONObject().put("error", e.javaClass.simpleName) }
+            reply.postMessage(r.put("id", id).toString())
+        }
+    }
+
     private var pendingEnable: Pair<Int, JavaScriptReplyProxy>? = null
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         val (id, reply) = pendingEnable ?: return@registerForActivityResult
@@ -235,6 +246,16 @@ class MainActivity : ComponentActivity() {
                 // Optionally also asks to save "workouts" and/or "food" to Health Connect.
                 val write = m.optJSONArray("write")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it in Health.WRITE }.toSet() } ?: emptySet()
                 lifecycleScope.launch { connectHealth(id, reply, write) }
+            }
+            "healthCheck" -> lifecycleScope.launch {
+                // "What's in Health Connect": asks for read access to every kind first (one Health Connect screen;
+                // the person may allow some or none), then counts. Nothing is kept or sent.
+                if (Health.availability(this@MainActivity) != "ready") return@launch answer(JSONObject().put("error", "unavailable"))
+                val have = try { HealthConnectClient.getOrCreate(this@MainActivity).permissionController.getGrantedPermissions() } catch (e: Exception) { emptySet() }
+                if (m.optBoolean("ask") && !have.containsAll(Health.CHECK_PERMISSIONS)) {
+                    pendingCheck = Pair(id, reply)
+                    try { checkPermission.launch(Health.CHECK_PERMISSIONS) } catch (e: Exception) { pendingCheck = null; answer(JSONObject().put("error", "permission")) }
+                } else answer(try { Health.check(this@MainActivity) } catch (e: Exception) { JSONObject().put("error", e.javaClass.simpleName) })
             }
             "healthStepsDebug" -> if (BuildConfig.WEB_DEBUG) lifecycleScope.launch {
                 answer(JSONObject().put("days", try { Health.stepsDebug(this@MainActivity, java.time.LocalDate.now().minusDays(7), java.time.LocalDate.now()) } catch (e: Exception) { org.json.JSONArray().put(e.toString()) }))

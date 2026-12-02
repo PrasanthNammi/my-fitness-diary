@@ -90,6 +90,18 @@ export function useHealth(): [HealthState | null, () => void] {
 
 // ── Saving to Health Connect (Android app 2.0+) ─────────────────────────────
 export const HEALTH_WRITE_FROM = '2.0';
+
+// ── What's in Health Connect (Android app 2.2+) ───────────────────────────────
+export const HEALTH_CHECK_FROM = '2.2';
+/** This app can list what's in Health Connect. */
+export const healthCheckSupported = () => { const v = appVersion(); return inApp() && !!v && !newer(HEALTH_CHECK_FROM, v); };
+export type CheckKind = { kind: string; allowed: boolean; count?: number; apps?: Record<string, number>; error?: string };
+export type CheckSession = { start: number; end: number; type: string; title: string | null; app: string; laps: number; segments: number; route: string;
+  distance: number; speed: number; cadence: number; elevation: number; calories: number; vo2max: number; power: number; heartSamples: number };
+export type HealthCheck = { days: number; kinds: CheckKind[]; sessions: CheckSession[]; error?: string };
+/** The last 7 days in Health Connect, by kind and app, and what each workout carries. `ask`: show Health
+ *  Connect's permission screen first for kinds not yet allowed. Counts only; nothing is kept. */
+export const checkHealthConnect = (ask_ = true) => ask<HealthCheck>('healthCheck', { ask: ask_ }, 300_000);
 export type WriteKind = 'workouts' | 'food';
 export type WriteSettings = Record<WriteKind, boolean>;
 /** This app can save to Health Connect. */

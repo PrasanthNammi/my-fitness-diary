@@ -4,6 +4,27 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.BasalMetabolicRateRecord
+import androidx.health.connect.client.records.BloodGlucoseRecord
+import androidx.health.connect.client.records.BloodPressureRecord
+import androidx.health.connect.client.records.BodyTemperatureRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
+import androidx.health.connect.client.records.BoneMassRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
+import androidx.health.connect.client.records.ExerciseRouteResult
+import androidx.health.connect.client.records.FloorsClimbedRecord
+import androidx.health.connect.client.records.HeightRecord
+import androidx.health.connect.client.records.HydrationRecord
+import androidx.health.connect.client.records.LeanBodyMassRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.PowerRecord
+import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.StepsCadenceRecord
+import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.MealType
 import androidx.health.connect.client.records.NutritionRecord
@@ -344,6 +365,87 @@ object Health {
             removed += r.removeMeals.size
         }
         return Written(workouts, meals, removed)
+    }
+
+
+    // ── "What's in Health Connect" (Settings → Health & devices): which kinds of data are on this phone, from which
+    // apps, and what a workout from the watch carries. Counts only: nothing is kept or sent. Asked for on a tap. ──
+    /** Every kind the check looks at (label → record type). */
+    val CHECK_KINDS: List<Pair<String, KClass<out Record>>> = listOf(
+        "Exercise" to ExerciseSessionRecord::class, "Distance" to DistanceRecord::class, "Speed" to SpeedRecord::class,
+        "Cadence" to StepsCadenceRecord::class, "Elevation gained" to ElevationGainedRecord::class, "Floors climbed" to FloorsClimbedRecord::class,
+        "Power" to PowerRecord::class, "VO2 max" to Vo2MaxRecord::class, "Active calories" to ActiveCaloriesBurnedRecord::class,
+        "Total calories" to TotalCaloriesBurnedRecord::class, "Steps" to StepsRecord::class, "Heart rate" to HeartRateRecord::class,
+        "Resting heart rate" to RestingHeartRateRecord::class, "Heart-rate variability" to HeartRateVariabilityRmssdRecord::class,
+        "Blood oxygen" to OxygenSaturationRecord::class, "Breathing rate" to RespiratoryRateRecord::class,
+        "Body temperature" to BodyTemperatureRecord::class, "Blood pressure" to BloodPressureRecord::class,
+        "Blood glucose" to BloodGlucoseRecord::class, "Sleep" to SleepSessionRecord::class, "Weight" to WeightRecord::class,
+        "Body fat" to BodyFatRecord::class, "Lean body mass" to LeanBodyMassRecord::class, "Bone mass" to BoneMassRecord::class,
+        "Body water" to BodyWaterMassRecord::class, "Basal metabolic rate" to BasalMetabolicRateRecord::class,
+        "Height" to HeightRecord::class, "Water" to HydrationRecord::class, "Nutrition" to NutritionRecord::class,
+    )
+    val CHECK_PERMISSIONS: Set<String> = CHECK_KINDS.map { HealthPermission.getReadPermission(it.second) }.toSet()
+
+    private fun appName(ctx: Context, pkg: String): String = when (pkg) {
+        "com.sec.android.app.shealth" -> "Samsung Health"
+        "com.google.android.apps.fitness" -> "Google Fit"
+        "com.google.android.apps.healthdata", "android" -> "Phone"
+        ctx.packageName -> "MFD"
+        else -> try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { pkg }
+    }
+
+    /** "RUNNING" → "Running", from the library's own EXERCISE_TYPE_ constants. */
+    private fun typeName(type: Int): String = ExerciseSessionRecord::class.java.fields
+        .firstOrNull { it.name.startsWith("EXERCISE_TYPE_") && java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == Int::class.javaPrimitiveType && it.getInt(null) == type }
+        ?.name?.removePrefix("EXERCISE_TYPE_")?.lowercase()?.replace('_', ' ')?.replaceFirstChar { it.uppercase() } ?: "Workout"
+
+    /** The last `days` days: per kind, whether MFD may read it, how many entries and from which apps; and each
+     *  workout (newest first, at most 15) with what it carries. */
+    suspend fun check(ctx: Context, days: Long = 7): org.json.JSONObject {
+        val client = HealthConnectClient.getOrCreate(ctx)
+        val granted = client.permissionController.getGrantedPermissions()
+        val end = Instant.now(); val start = end.minus(Duration.ofDays(days))
+        val range = TimeRangeFilter.between(start, end)
+        val read = mutableMapOf<KClass<out Record>, List<Record>>()
+        val kinds = org.json.JSONArray()
+        for ((label, type) in CHECK_KINDS) {
+            val allowed = HealthPermission.getReadPermission(type) in granted
+            val o = org.json.JSONObject().put("kind", label).put("allowed", allowed)
+            if (allowed) {
+                val list = try { readAll(client, type, range, 5000) } catch (e: Exception) { o.put("error", e.javaClass.simpleName); emptyList() }
+                read[type] = list
+                val apps = org.json.JSONObject()
+                list.groupBy { appName(ctx, it.metadata.dataOrigin.packageName) }.forEach { (app, l) -> apps.put(app, l.size) }
+                o.put("count", list.size).put("apps", apps)
+            }
+            kinds.put(o)
+        }
+        // Start and end of the kinds a workout is matched with (the library keeps their common interfaces internal).
+        fun span(r: Record): Pair<Instant, Instant>? = when (r) {
+            is DistanceRecord -> r.startTime to r.endTime; is SpeedRecord -> r.startTime to r.endTime
+            is StepsCadenceRecord -> r.startTime to r.endTime; is ElevationGainedRecord -> r.startTime to r.endTime
+            is ActiveCaloriesBurnedRecord -> r.startTime to r.endTime; is TotalCaloriesBurnedRecord -> r.startTime to r.endTime
+            is PowerRecord -> r.startTime to r.endTime; is HeartRateRecord -> r.startTime to r.endTime
+            is Vo2MaxRecord -> r.time to r.time
+            else -> null
+        }
+        val sessions = org.json.JSONArray()
+        (read[ExerciseSessionRecord::class].orEmpty()).filterIsInstance<ExerciseSessionRecord>().sortedByDescending { it.startTime }.take(15).forEach { x ->
+            fun inside(type: KClass<out Record>) = read[type].orEmpty().filter { r -> val t = span(r); t != null && !t.second.isBefore(x.startTime) && !t.first.isAfter(x.endTime) }
+            val heart = inside(HeartRateRecord::class).filterIsInstance<HeartRateRecord>().sumOf { r -> r.samples.count { !it.time.isBefore(x.startTime) && !it.time.isAfter(x.endTime) } }
+            sessions.put(org.json.JSONObject()
+                .put("start", x.startTime.toEpochMilli()).put("end", x.endTime.toEpochMilli())
+                .put("type", typeName(x.exerciseType)).put("title", x.title ?: org.json.JSONObject.NULL)
+                .put("app", appName(ctx, x.metadata.dataOrigin.packageName))
+                .put("laps", x.laps.size).put("segments", x.segments.size)
+                .put("route", when (x.exerciseRouteResult) { is ExerciseRouteResult.Data -> "yes"; is ExerciseRouteResult.ConsentRequired -> "yes (asks first)"; else -> "no" })
+                .put("distance", inside(DistanceRecord::class).size).put("speed", inside(SpeedRecord::class).size)
+                .put("cadence", inside(StepsCadenceRecord::class).size).put("elevation", inside(ElevationGainedRecord::class).size)
+                .put("calories", inside(ActiveCaloriesBurnedRecord::class).size + inside(TotalCaloriesBurnedRecord::class).size)
+                .put("vo2max", inside(Vo2MaxRecord::class).size).put("power", inside(PowerRecord::class).size)
+                .put("heartSamples", heart))
+        }
+        return org.json.JSONObject().put("days", days).put("kinds", kinds).put("sessions", sessions)
     }
 
     /** Test builds only (WEB_DEBUG): the raw sleep sessions of the last days, to compare with Samsung Health. */
