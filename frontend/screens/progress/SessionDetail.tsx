@@ -1,3 +1,4 @@
+import { distanceText } from '../../lib/distanceUnits';
 import { useState } from 'react';
 import { ClipboardList, CopyPlus, Pencil, Trash2 } from 'lucide-react';
 import { CopyWorkoutSheet } from '../training/CopyWorkoutSheet';
@@ -78,7 +79,7 @@ export function SessionDetail({ id }: { id: string }) {
                         if (f === 'weightKg') return `${fmtNum(kgTo(v, unit), 2)} ${unit}`;
                         if (f === 'reps') return `${v} reps`;
                         if (f === 'timeSec') return mss(v);
-                        return `${fmtNum(v, 2)} km`;
+                        return distanceText(v, b.exerciseId);
                       })
                       .filter(Boolean)
                       .join(b.tracking === 'weight_reps' ? ' × ' : ' · ')}

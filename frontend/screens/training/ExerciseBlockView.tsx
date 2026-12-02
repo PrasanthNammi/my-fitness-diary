@@ -4,6 +4,7 @@ import {ExercisePage} from './ExercisePage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Crown, ArrowDown, Disc3, Sparkles, ArrowUp, Check, Info, TriangleAlert, Link2, Link2Off, ListOrdered, NotebookPen, Plus, Repeat, Ruler, Timer, Trash2, X,
+  ArrowLeftRight,
 } from 'lucide-react';
 import type { ExerciseBlock, RestTimer, SetEntry, Workout } from '../../domain/types';
 import {
@@ -12,6 +13,8 @@ import {
 import { OverflowMenu, Sheet, type MenuAction } from '../../components/ui';
 import { exercises, newSet } from '../../data/repositories';
 import { fmtNum, kgTo, mss, parseDecimal, parseMss, roundWeight, toKg } from '../../lib/format';
+import { kmTo, toKmFrom, type DistanceUnit } from '../../domain/distance';
+import { setDistanceUnit, useDistanceUnit } from '../../lib/distanceUnits';
 import { RestSheet, SetTypeSheet, TrackingSheet } from './SetSheets';
 import { recentBest, unusualSet } from '../../domain/unusual';
 import { PlateSheet } from './PlateSheet';
@@ -28,12 +31,13 @@ const HEAD: Record<Field, (u: string) => string> = {
 
 /** A numeric cell that keeps a local draft while typing and commits parsed values. */
 function CellInput({
-  field, value, unit, onCommit, label, placeholder, onFocusChange, onDraft,
-}: { field: Field; value: number | null; unit: 'kg' | 'lb'; onCommit: (v: number | null) => void; label: string; placeholder?: string; onFocusChange?: (focused: boolean) => void; onDraft?: (v: number | null) => void }) {
+  field, value, unit, dist = 'km', onCommit, label, placeholder, onFocusChange, onDraft,
+}: { field: Field; value: number | null; unit: 'kg' | 'lb'; dist?: DistanceUnit; onCommit: (v: number | null) => void; label: string; placeholder?: string; onFocusChange?: (focused: boolean) => void; onDraft?: (v: number | null) => void }) {
   const toText = (v: number | null) => {
     if (v == null) return '';
     if (field === 'timeSec') return mss(v);
     if (field === 'weightKg') return String(roundWeight(kgTo(v, unit)));
+    if (field === 'distanceKm') return String(kmTo(v, dist));
     return String(v);
   };
   const [text, setText] = useState(toText(value));
@@ -45,7 +49,7 @@ function CellInput({
 
   useEffect(() => {
     if (!focused.current) setText(toText(value));
-  }, [value, unit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [value, unit, dist]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const parse = (t: string): number | null | undefined => {
     if (t.trim() === '') return null;
@@ -54,6 +58,7 @@ function CellInput({
     if (n === null || n < 0) return undefined;
     if (['reps','floors','steps'].includes(field)) return Math.round(n);
     if (field === 'weightKg') return Math.round(toKg(n, unit) * 1000) / 1000;
+    if (field === 'distanceKm') return toKmFrom(n, dist);
     return Math.round(n * 1000) / 1000;
   };
   return (
@@ -92,20 +97,21 @@ function CellInput({
 }
 
 
-function suggestedText(field: Field, value: number | null, unit: 'kg' | 'lb'): string {
+function suggestedText(field: Field, value: number | null, unit: 'kg' | 'lb', dist: DistanceUnit = 'km'): string {
   if (value == null) return field === 'timeSec' ? 'm:ss' : '–';
   if (field === 'weightKg') return String(roundWeight(kgTo(value, unit)));
+  if (field === 'distanceKm') return String(kmTo(value, dist));
   return field === 'timeSec' ? mss(value) : String(value);
 }
 
-function prevParts(s: SetEntry | null, fields: Field[], unit: 'kg' | 'lb'): { text: string; full: string } {
+function prevParts(s: SetEntry | null, fields: Field[], unit: 'kg' | 'lb', dist: DistanceUnit = 'km'): { text: string; full: string } {
   if (!s) return { text: '—', full: 'No previous value' };
   const val = (f: Field) => {
     const v = s[f];
     if (v == null) return ['–', ''];
     if (f === 'weightKg') return [fmtNum(kgTo(v, unit), 2), unit];
     if (f === 'timeSec') return [mss(v), ''];
-    if (f === 'distanceKm') return [fmtNum(v, 2), 'km'];
+    if (f === 'distanceKm') return [kmTo(v, dist).toLocaleString(), dist];
     return [String(v), ''];
   };
   const parts = fields.map(val);
@@ -116,8 +122,8 @@ function prevParts(s: SetEntry | null, fields: Field[], unit: 'kg' | 'lb'): { te
   };
 }
 
-function PrevLabel({ s, fields, unit }: { s: SetEntry | null; fields: Field[]; unit: 'kg' | 'lb' }) {
-  const p = prevParts(s, fields, unit);
+function PrevLabel({ s, fields, unit, dist }: { s: SetEntry | null; fields: Field[]; unit: 'kg' | 'lb'; dist: DistanceUnit }) {
+  const p = prevParts(s, fields, unit, dist);
   return (
     <>
       <span className="prev-full">{p.full}</span>
@@ -155,6 +161,8 @@ export function ExerciseBlockView(p: BlockProps) {
   const records=useMemo(()=>activeRecords(history,current),[history,current]);
   const ex = exercises.byId(block.exerciseId);
   const fields = trackingFields(block.tracking);
+  const dist = useDistanceUnit(block.exerciseId, ex);
+  const head = (f: Field) => (f === 'distanceKm' ? dist : HEAD[f](weightUnit));
   const labels = useMemo(() => setLabels(block.sets), [block.sets]);
   const [typeFor, setTypeFor] = useState<string | null>(null);
   const [restOpen, setRestOpen] = useState(false);
@@ -260,7 +268,7 @@ export function ExerciseBlockView(p: BlockProps) {
           <span role="columnheader">Set</span>
           {active && <span role="columnheader">Previous</span>}
           {fields.map((f) => (
-            <span role="columnheader" key={f}>{f==='weightKg'?weightHeading(block.tracking,weightUnit):HEAD[f](weightUnit)}</span>
+            <span role="columnheader" key={f}>{f==='weightKg'?weightHeading(block.tracking,weightUnit):f==='distanceKm'?<button type="button" className="unit-switch" aria-label={`Distance in ${dist==='m'?'metres':'kilometres'}. Show in ${dist==='m'?'kilometres':'metres'}`} onClick={()=>setDistanceUnit(block.exerciseId,ex,dist==='m'?'km':'m')}>{dist}<ArrowLeftRight aria-hidden="true"/></button>:HEAD[f](weightUnit)}</span>
           ))}
           <span role="columnheader">{active ? <Check size={14} aria-label="Done" /> : <span className="sr-only">Remove</span>}</span>
           {active && <span className="sr-only" role="columnheader">Delete</span>}
@@ -287,12 +295,12 @@ export function ExerciseBlockView(p: BlockProps) {
                 <button
                   className="prev"
                   disabled={!prev}
-                  aria-label={prev ? `Copy previous: ${prevParts(prev, fields, weightUnit).full}` : 'No previous value'}
+                  aria-label={prev ? `Copy previous: ${prevParts(prev, fields, weightUnit, dist).full}` : 'No previous value'}
                   onClick={() =>
                     prev && patchSet(s.id, { weightKg: prev.weightKg, reps: prev.reps, timeSec: prev.timeSec, distanceKm: prev.distanceKm, floors:prev.floors,steps:prev.steps })
                   }
                 >
-                  <PrevLabel s={prev} fields={fields} unit={weightUnit} />
+                  <PrevLabel s={prev} fields={fields} unit={weightUnit} dist={dist} />
                 </button>
               )}
               {fields.map((f) => (
@@ -301,8 +309,9 @@ export function ExerciseBlockView(p: BlockProps) {
                   field={f}
                   value={s[f]??null}
                   unit={weightUnit}
-                  label={`Set ${label} ${HEAD[f](weightUnit)}`}
-                  placeholder={active ? suggestedText(f, s.suggested?.[f] ?? prev?.[f] ?? null, weightUnit) : f === 'timeSec' ? 'm:ss' : '–'}
+                  dist={dist}
+                  label={`Set ${label} ${head(f)}`}
+                  placeholder={active ? suggestedText(f, s.suggested?.[f] ?? prev?.[f] ?? null, weightUnit, dist) : f === 'timeSec' ? 'm:ss' : '–'}
                   onCommit={(v) => patchSet(s.id, { [f]: v })}
                   onDraft={f === 'weightKg' && loadable ? (v) => { drafts.current[s.id] = v; } : undefined}
                   onFocusChange={f === 'weightKg' && loadable ? (on) => (on ? setFocusSet(s.id) : setTimeout(() => setFocusSet((cur) => (cur === s.id ? null : cur)), 250)) : undefined}

@@ -1,3 +1,4 @@
+import { distanceText } from '../../lib/distanceUnits';
 // Friends building blocks (Lovable design): feed card, workout page, hours chart, comparison, activity.
 // Data comes in as props from FriendsScreen; numbers come from domain/socialStats.
 import { useMemo, useState, type ReactNode } from 'react';
@@ -105,7 +106,7 @@ export function SetTable({ w, unit, records, exerciseOf, nameOf, onExercise }: {
         <div className="fr-sets" role="table" aria-label={nameOf(b.exerciseId)}>
           <div className="fr-set head" role="row"><span role="columnheader">Set</span><span role="columnheader">{head}</span></div>
           {b.sets.map((s, i) => {
-            const v = fields.map((f) => { const x = s[f]; if (x == null) return null; return f === 'weightKg' ? `${fmtNum(kgTo(x, unit), 2)} ${unit}` : f === 'reps' ? (fields.includes('weightKg') ? String(x) : `${x} reps`) : f === 'timeSec' ? mss(x) : f === 'distanceKm' ? `${fmtNum(x, 2)} km` : String(x); }).filter(Boolean).join(fields.includes('weightKg') && fields.includes('reps') ? ' × ' : ' · ');
+            const v = fields.map((f) => { const x = s[f]; if (x == null) return null; return f === 'weightKg' ? `${fmtNum(kgTo(x, unit), 2)} ${unit}` : f === 'reps' ? (fields.includes('weightKg') ? String(x) : `${x} reps`) : f === 'timeSec' ? mss(x) : f === 'distanceKm' ? distanceText(x, b.exerciseId) : String(x); }).filter(Boolean).join(fields.includes('weightKg') && fields.includes('reps') ? ' × ' : ' · ');
             const pr = records?.get(s.id);
             return <div key={s.id} className="fr-set" role="row"><span role="cell" className={`set-label ${s.type}`}>{labels[i]}</span><span role="cell"><span className="tnum">{v || '—'}</span>{pr && <span className="fr-pr-chips">{pr.map((k) => <span key={k} className="fr-pr"><Medal aria-hidden="true" />{k}</span>)}</span>}</span></div>;
           })}
