@@ -108,7 +108,7 @@ export function HealthDevices() {
                 <p className="hd-eyebrow">MFD saves</p>
                 {WRITES.map(([k, label, sub]) => (
                   <label key={k} className="hd-switch">
-                    <span className="grow"><span className="row-title">{label}</span><span className="sub">{sub}</span>{k === 'workouts' && writes.workouts && <span className="sub hd-hint">Hevy saving them too? Keep it on in one app, or Samsung Health counts each workout twice.</span>}</span>
+                    <span className="grow"><span className="row-title">{label}</span><span className="sub">{sub}</span></span>
                     <input type="checkbox" checked={writes[k]} disabled={busy === k} onChange={(e) => void toggleWrite(k, e.target.checked)} aria-label={`Save ${label.toLowerCase()} to Health Connect`} />
                   </label>
                 ))}
