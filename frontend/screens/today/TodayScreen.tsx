@@ -10,7 +10,7 @@ import { entryNutrients, useDay, useSelectedDate, useTargets } from '../../data/
 import { diary, workouts as workoutRepo } from '../../data/repositories';
 import { aiAgo } from '../../domain/aiActivity';
 import { aiSummary, hideAiActivity, openAiHub, useAiActivity } from '../../lib/aiRecent';
-import { addDays, duration, energyValue, fmtEnergy, fmtInt, fmtNum, fmtVolume, kgTo, todayISO, toISODate } from '../../lib/format';
+import { addDays, duration, workoutDuration, energyValue, fmtEnergy, fmtInt, fmtNum, fmtVolume, kgTo, todayISO, toISODate } from '../../lib/format';
 import { workingVolume } from '../../domain/training';
 import { fibreTarget } from '../../domain/nutrition';
 import { navigate } from '../../lib/router';
@@ -192,7 +192,7 @@ export function TodayScreen() {
               <button key={w.id} className="list-row day-workout" onClick={() => navigate(`/training/history/${w.id}`)}>
                 <span className="grow">
                   <span className="row-title ellipsis">{w.title}</span>
-                  <span className="row-sub tnum">{duration((w.endedAt - w.startedAt) / 1000)} · {fmtVolume(workingVolume(w.exercises), s.weightUnit)}<AiBadge addedBy={w.addedBy} /></span>
+                  <span className="row-sub tnum">{workoutDuration(w) && `${workoutDuration(w)} · `}{fmtVolume(workingVolume(w.exercises), s.weightUnit)}<AiBadge addedBy={w.addedBy} /></span>
                 </span>
                 <ChevronRight className="chev" aria-hidden="true" />
               </button>

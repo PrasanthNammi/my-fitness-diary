@@ -46,9 +46,12 @@ export function ExercisePage({exercise,onClose}:{exercise:Exercise;onClose:()=>v
  const metrics:Metric[]=[...(fields.includes('weightKg')&&ex.tracking!=='assisted_bodyweight'?['weight'] as Metric[]:[]),...(fields.includes('reps')?['reps'] as Metric[]:[]),...(['weight_reps','weighted_bodyweight'].includes(ex.tracking)?['volume','estimate'] as Metric[]:[]),...(fields.includes('timeSec')?['time'] as Metric[]:[]),...(fields.includes('distanceKm')?['distance'] as Metric[]:[]),...(fields.includes('floors')?['floors'] as Metric[]:[]),...(fields.includes('steps')?['steps'] as Metric[]:[])];
  const selected=metrics.includes(metric)?metric:metrics[0]||'reps';
  const chartInfo=chartDescriptions[selected];
- const metricUnit=(m:Metric)=>['weight','volume','estimate'].includes(m)?unit:m==='distance'?'km':m==='time'?'s':metricLabels[m].toLowerCase();
  const display=(v:number,m:Metric)=>['weight','volume','estimate'].includes(m)?kgTo(v,unit):v;
- const points=useMemo(()=>sessions.flatMap(({workout,blocks})=>{const values=blocks.flatMap(b=>b.sets.map(s=>setMetrics(b,s)[selected]).filter((v):v is number=>v!=null));if(!values.length)return [];return [{x:workout.startedAt,y:display(selected==='volume'?values.reduce((a,b)=>a+b,0):Math.max(...values),selected)}]}),[sessions,selected,unit]);
+ const raw=useMemo(()=>sessions.flatMap(({workout,blocks})=>{const values=blocks.flatMap(b=>b.sets.map(s=>setMetrics(b,s)[selected]).filter((v):v is number=>v!=null));if(!values.length)return [];return [{x:workout.startedAt,y:display(selected==='volume'?values.reduce((a,b)=>a+b,0):Math.max(...values),selected)}]}),[sessions,selected,unit]);
+ // Times of two minutes or more (runs, rows, long holds) read better in minutes than as "3,760 s".
+ const inMinutes=selected==='time'&&raw.some(p=>p.y>=120);
+ const points=useMemo(()=>inMinutes?raw.map(p=>({...p,y:p.y/60})):raw,[raw,inMinutes]);
+ const metricUnit=(m:Metric)=>['weight','volume','estimate'].includes(m)?unit:m==='distance'?'km':m==='time'?(inMinutes?'min':'s'):metricLabels[m].toLowerCase();
  const summary=(s:SetEntry)=>fields.map(f=>s[f]==null?'–':f==='timeSec'?mss(s[f]!):f==='weightKg'?`${fmtNum(kgTo(s[f]!,unit),2)} ${weightHeading(ex.tracking,unit)}`:f==='distanceKm'?`${fmtNum(s[f]!,2)} km`:String(s[f])).join(' × ');
  const day=(t:number)=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
  const level=ex.entry?.level?ex.entry.level[0].toUpperCase()+ex.entry.level.slice(1):null;

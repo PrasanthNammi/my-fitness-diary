@@ -1,6 +1,7 @@
 import { Check, Minus } from 'lucide-react';
 import type { CheckSession, HealthCheck } from '../../lib/health';
 import { fmtInt } from '../../lib/format';
+import { doubleSaved } from '../../domain/healthCheck';
 
 /** What a workout from Health Connect carries, as chips (✓ when there). */
 const CARRIES: [keyof CheckSession, string][] = [['heartSamples', 'Heart rate'], ['distance', 'Distance'], ['speed', 'Speed'], ['cadence', 'Cadence'], ['elevation', 'Elevation'], ['calories', 'Calories'], ['vo2max', 'VO₂ max'], ['laps', 'Laps'], ['power', 'Power']];
@@ -12,10 +13,12 @@ const when = (s: CheckSession) => {
 
 /** Settings → Health & devices → What's in Health Connect: the last 7 days by kind and app, and each workout. */
 export function HealthCheckView({ r }: { r: HealthCheck }) {
+  const twice = doubleSaved(r.sessions);
   const has = r.kinds.filter((k) => (k.count ?? 0) > 0), empty = r.kinds.filter((k) => k.allowed && !k.count), denied = r.kinds.filter((k) => !k.allowed);
   return (
     <div className="hc-check">
       <p className="hd-eyebrow">Workouts · last {r.days} days</p>
+      {twice.map(([a, b], i) => <p key={i} className="hc-twice small">Saved twice: {when(a)} by {a.app} and {b.app}. Turn off saving workouts in one of them.</p>)}
       {r.sessions.length === 0 ? <p className="small muted">None</p> : r.sessions.map((s, i) => (
         <div key={i} className="hc-session">
           <div className="hc-row"><b className="grow">{s.title || s.type}</b><span className="hc-app">{s.app}</span></div>

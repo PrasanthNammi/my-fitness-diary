@@ -32,7 +32,7 @@ export function StatRow({ w, unit, records, withSets }: { w: Workout; unit: Unit
   const run = runSummary(w);
   const items: [string, ReactNode][] = run
     ? [['Time', durationText(Math.round(run.sec / 60))], ['Distance', `${fmtNum(run.km ?? 0, 2)} km`], run.ride ? ['Speed', `${fmtNum(run.kmh ?? 0, 1)} km/h`] : ['Pace', `${pace(run.kmh)} /km`]]
-    : [['Time', durationText(minutesOf(w))], ['Volume', fmtVolume(workingVolume(w.exercises), unit)]];
+    : [...(minutesOf(w) > 0 ? [['Time', durationText(minutesOf(w))] as [string, ReactNode]] : []), ['Volume', fmtVolume(workingVolume(w.exercises), unit)]];
   if (withSets) items.push(['Sets', String(workSets(w))]);
   if (records) items.push(['Records', <span key="r" className="fr-records"><Medal aria-hidden="true" />{records}</span>]);
   return <div className="fr-stats tnum">{items.map(([k, v]) => <div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div>;

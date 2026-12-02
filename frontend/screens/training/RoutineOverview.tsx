@@ -58,7 +58,7 @@ export function RoutineOverview({ routineId }: { routineId: string }) {
       </div>
       {sessions.length>0&&<div className="routine-stats" aria-label="Routine summary">
         <div><div className="k">Sessions</div><div className="v">{sessions.length}</div></div>
-        <div><div className="k">Avg. time</div><div className="v">{duration(sessions.reduce((n,w)=>n+(w.endedAt-w.startedAt),0)/sessions.length/1000)}</div></div>
+        <div><div className="k">Avg. time</div><div className="v">{(()=>{const timed=sessions.filter(w=>w.endedAt-w.startedAt>=60_000);return timed.length?duration(timed.reduce((n,w)=>n+(w.endedAt-w.startedAt),0)/timed.length/1000):'–'})()}</div></div>
         <div><div className="k">Best volume</div><div className="v">{fmtVolume(Math.max(...sessions.map(w=>workingVolume(w.exercises))),unit)}</div></div>
       </div>}
       <section className="routine-trend card" aria-label="Routine performance">
