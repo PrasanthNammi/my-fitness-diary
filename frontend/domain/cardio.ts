@@ -90,8 +90,28 @@ export function workoutFromActivity(a: FoundActivity, exerciseId: string, id: st
 
 /** Activities not yet in the diary and not skipped: newest first. A workout added from it (same Health Connect id)
  *  or one of the person's own covering most of its time counts as already there. */
-export function newActivities(found: FoundActivity[], workouts: Pick<Workout, 'startedAt' | 'endedAt' | 'cardio'>[], skipped: readonly string[]): FoundActivity[] {
+export function newActivities(found: FoundActivity[], workouts: Pick<Workout, 'startedAt' | 'endedAt' | 'cardio' | 'exercises'>[], skipped: readonly string[]): FoundActivity[] {
   const added = new Set(workouts.map((w) => w.cardio?.healthId).filter(Boolean));
-  const overlaps = (a: FoundActivity) => workouts.some((w) => !w.cardio && Math.min(w.endedAt, a.end) - Math.max(w.startedAt, a.start) > 0.5 * (a.end - a.start));
+  const day = (t: number) => new Date(t).toDateString();
+  // Logged some other way already: a workout covering most of its time, or one that day with the same exercise
+  // (ChatGPT and MFD AI log a run without its exact time).
+  const overlaps = (a: FoundActivity) => workouts.some((w) => !w.cardio && (Math.min(w.endedAt, a.end) - Math.max(w.startedAt, a.start) > 0.5 * (a.end - a.start)
+    || (day(w.startedAt) === day(a.start) && w.exercises.some((b) => b.exerciseId === CARDIO_EXERCISE[a.kind]))));
   return found.filter((a) => !added.has(a.id) && !skipped.includes(a.id) && !overlaps(a)).sort((a, b) => b.start - a.start);
+}
+
+/** A run, walk or ride however it was logged (Samsung, ChatGPT, MFD AI, by hand, a friend's copy): imported details
+ *  when there are some, else a workout whose only exercises are distance-and-time ones (Running, Cycling…), summed
+ *  from its sets. Null for anything else (a gym workout). Rides show speed; everything else pace. */
+export interface RunSummary { ride: boolean; km: number | null; sec: number; kmh: number | null; app: string | null }
+export function runSummary(w: Pick<Workout, 'startedAt' | 'endedAt' | 'exercises' | 'cardio'>): RunSummary | null {
+  const total = Math.max(0, (w.endedAt - w.startedAt) / 1000);
+  if (w.cardio) return { ride: w.cardio.kind === 'cycling', km: w.cardio.km, sec: total, kmh: avgKmh(w.cardio, total), app: w.cardio.app };
+  const blocks = w.exercises.filter((b) => b.sets.some((x) => x.done));
+  if (!blocks.length || !blocks.every((b) => b.tracking === 'distance_time')) return null;
+  const sets = blocks.flatMap((b) => b.sets.filter((x) => x.done));
+  const km = sets.reduce((n, x) => n + (x.distanceKm ?? 0), 0), timed = sets.reduce((n, x) => n + (x.timeSec ?? 0), 0);
+  if (km <= 0) return null;
+  const sec = timed > 0 ? timed : total;
+  return { ride: blocks.every((b) => /cycl|bik|spin/i.test(b.exerciseId)), km: Math.round(km * 100) / 100, sec, kmh: sec > 0 ? km / (sec / 3600) : null, app: null };
 }

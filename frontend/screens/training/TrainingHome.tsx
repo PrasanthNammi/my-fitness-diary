@@ -9,7 +9,7 @@ import { countSets, workingVolume } from '../../domain/training';
 import { duration, fmtNum, fmtVolume } from '../../lib/format';
 import { ExerciseThumb } from './ExercisePicker';
 import { FoundActivities } from './FoundActivities';
-import { avgKmh, pace } from '../../domain/cardio';
+import { pace, runSummary } from '../../domain/cardio';
 import { navigate } from '../../lib/router';
 import { blockSummary, FolderChoice, folderNameError, resolveFolderChoice, type FolderChoiceValue } from './common';
 import { RenameSheet } from './ActiveWorkout';
@@ -201,7 +201,7 @@ function WorkoutHistory({ onStart }: { onStart: () => void }) {
       {list.slice(0, shown).map((w) => {
         const month = monthOf(w.startedAt), head = month !== previous;
         previous = month;
-        const sets = countSets(w.exercises, true);
+        const sets = countSets(w.exercises, true), run = runSummary(w);
         return (
           <div key={w.id}>
             {head && <div className="eyebrow history-month">{month} · {counts.get(month)} {counts.get(month) === 1 ? 'workout' : 'workouts'}</div>}
@@ -210,15 +210,16 @@ function WorkoutHistory({ onStart }: { onStart: () => void }) {
                 <span className="name ellipsis">{w.title}</span>
                 <span className="date">{new Date(w.startedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
               </span>
-              {w.cardio ? (
-                // A run, walk or ride from Health Connect: distance and pace (speed for rides) instead of volume and sets.
+              {run ? (
+                // A run, walk or ride (from Samsung, ChatGPT, MFD AI or typed in): distance and pace instead of volume.
                 <>
                   <span className="history-stats tnum">
-                    <span><b>{duration((w.endedAt - w.startedAt) / 1000)}</b></span>
-                    {w.cardio.km != null && <span><b>{fmtNum(w.cardio.km, 2)}</b> km</span>}
-                    <span>{w.cardio.kind === 'cycling' ? <><b>{fmtNum(avgKmh(w.cardio, (w.endedAt - w.startedAt) / 1000) ?? 0, 1)}</b> km/h</> : <><b>{pace(avgKmh(w.cardio, (w.endedAt - w.startedAt) / 1000))}</b> /km</>}</span>
+                    <span><b>{duration(run.sec)}</b></span>
+                    {run.km != null && <span><b>{fmtNum(run.km, 2)}</b> km</span>}
+                    <span>{run.ride ? <><b>{fmtNum(run.kmh ?? 0, 1)}</b> km/h</> : <><b>{pace(run.kmh)}</b> /km</>}</span>
+                    <AiBadge addedBy={w.addedBy} />
                   </span>
-                  <span className="history-exercises ellipsis">{w.cardio.app}</span>
+                  <span className="history-exercises ellipsis">{run.app ?? w.exercises.map((b) => exerciseName(b.exerciseId)).join(' · ')}</span>
                 </>
               ) : (
                 <>
