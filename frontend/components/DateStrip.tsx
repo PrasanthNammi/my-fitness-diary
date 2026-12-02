@@ -81,7 +81,7 @@ export function DateStrip({ date, mode = 'overview' }: { date: ISODate; mode?: A
                 <button
                   key={d}
                   type="button"
-                  className={`date-cell${d === today ? ' today' : ''}`}
+                  className={`date-cell${d === today ? ' today' : ''}${d > today && d <= last ? ' future' : ''}`}
                   aria-pressed={d === date}
                   disabled={d > last}
                   aria-label={[dt.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), activityLabel[activity]].filter(Boolean).join('. ')}
@@ -129,7 +129,7 @@ function MonthCalendar({ selected, today, last, activityFor, onPick }: { selecte
           if (!inMonth) return <span key={d} />;
           const activity = activityFor(d);
           return (
-            <button key={d} type="button" className={`month-cal-day${d === today ? ' today' : ''}`} aria-pressed={d === selected} disabled={d > last}
+            <button key={d} type="button" className={`month-cal-day${d === today ? ' today' : ''}${d > today && d <= last ? ' future' : ''}`} aria-pressed={d === selected} disabled={d > last}
               aria-label={[fromISODate(d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), activityLabel[activity]].filter(Boolean).join('. ')} onClick={() => onPick(d)}>
               <span className="tnum">{fromISODate(d).getDate()}</span>
               <span className={`dot${activity ? ` ${activity}` : ''}`} aria-hidden="true" />

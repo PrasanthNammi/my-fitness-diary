@@ -468,6 +468,11 @@ button.list-row:hover { background: var(--row-alt); }
 .date-cell[aria-pressed='true'] .dow { color: color-mix(in srgb, var(--on-ink) 70%, transparent); }
 .date-cell.today:not([aria-pressed='true']) .dom { color: var(--accent); }
 .date-cell:disabled { opacity: .4; cursor: default; box-shadow: none; }
+/* Days ahead (food can be planned a week ahead): see-through with a dashed edge, also when picked or logged. */
+.date-cell.future { background: transparent; box-shadow: none; border: 1.5px dashed var(--line-2); opacity: .6; }
+.date-cell.future[aria-pressed='true'] { background: var(--ink); border-color: transparent; opacity: .55; }
+.month-cal-day.future { border: 1.5px dashed var(--line-2); opacity: .6; }
+.month-cal-day.future[aria-pressed='true'] { opacity: .55; border-color: transparent; }
 .month-cal { padding-bottom: 8px; touch-action: pan-y; }
 .month-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .month-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 2px; }
