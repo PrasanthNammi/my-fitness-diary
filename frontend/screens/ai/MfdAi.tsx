@@ -10,6 +10,7 @@ import { Sheet, toast } from '../../components/ui';
 import { todayISO } from '../../lib/format';
 import { forgetGeminiKey, geminiErrorDetail, geminiErrorText, geminiJson, geminiKey, maskedKey, saveGeminiKey, type Turn, type TurnImage } from '../../lib/gemini';
 import { loadDishes } from '../../lib/indianFoods';
+import { noteFeature } from '../../lib/usage';
 import { applyCard, folderNames, resolveCard, withEstimate, withOwnFood, type Applied } from '../../lib/mfdAiApply';
 import { chatDay, deleteAllChats, deleteChat, loadChats, saveChat, type StoredChat } from '../../lib/mfdAiChats';
 import { SwipeRow } from '../../components/SwipeRow';
@@ -110,6 +111,7 @@ export function MfdAi() {
       const answer = await geminiJson<unknown>({ signal: abort.current.signal, schema: RESPONSE_SCHEMA, example: RESPONSE_EXAMPLE, turns: [...history, { role: 'user', text: images.length > 1 ? `${said}\n(${images.length} photos, in order: Photo 1 … Photo ${images.length})` : said, ...(images.length ? { images } : {}) }],
         system: systemPrompt({ today, weekday: now.toLocaleDateString('en-GB', { weekday: 'long' }), time: now.toTimeString().slice(0, 5), weightUnit: settings.weightUnit ?? 'kg', lengthUnit: settings.lengthUnit ?? 'cm' }) });
       const p = parseAnswer(answer, today);
+      noteFeature('ai_chat'); if (images.length) noteFeature('ai_photo');
       const cards = p.cards.map((c) => ({ card: resolveCard(c), state: 'ask' as const }));
       setMsgs((l) => [...(p.replaces ? l.map((m) => (m.from === 'ai' && m.cards ? { ...m, cards: m.cards.map((c) => (c.state === 'ask' ? { ...c, state: 'replaced' as const } : c)) } : m)) : l),
         { id: newId(), from: 'ai', text: p.reply, cards, link: !cards.length && /chatgpt|claude/i.test(p.reply) }]);

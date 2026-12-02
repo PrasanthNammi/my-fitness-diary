@@ -1,3 +1,4 @@
+import { noteFeature } from '../../lib/usage';
 import { useState } from 'react';
 import { Activity, Bike, Footprints, X } from 'lucide-react';
 import { CARDIO_EXERCISE, CARDIO_LABEL, movingSec, newActivities, workoutFromActivity, type CardioKind, type FoundActivity } from '../../domain/cardio';
@@ -24,6 +25,7 @@ export function FoundActivities() {
     if (!ex) { toast('Couldn’t add this. Please try again.'); return; }
     const w = workoutFromActivity(a, ex.id, uid(), uid());
     workoutRepo.addWorkout(w);
+    noteFeature('run_added');
     toast(`${CARDIO_LABEL[a.kind]} added`);
     navigate(`/training/history/${w.id}`);
   };
