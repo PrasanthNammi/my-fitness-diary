@@ -390,8 +390,9 @@ object Health {
         "com.sec.android.app.shealth" -> "Samsung Health"
         "com.google.android.apps.fitness" -> "Google Fit"
         "com.google.android.apps.healthdata", "android" -> "Phone"
-        ctx.packageName -> "MFD"
-        else -> try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { pkg }
+        ctx.packageName, "site.mfd.app" -> "MFD"
+        "com.hevy" -> "Hevy"
+        else -> if (pkg.startsWith("com.android.healthconnect.phone")) "Phone" else try { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { pkg }
     }
 
     /** "RUNNING" → "Running", from the library's own EXERCISE_TYPE_ constants. */
@@ -431,8 +432,10 @@ object Health {
         }
         val sessions = org.json.JSONArray()
         (read[ExerciseSessionRecord::class].orEmpty()).filterIsInstance<ExerciseSessionRecord>().sortedByDescending { it.startTime }.take(15).forEach { x ->
-            fun inside(type: KClass<out Record>) = read[type].orEmpty().filter { r -> val t = span(r); t != null && !t.second.isBefore(x.startTime) && !t.first.isAfter(x.endTime) }
-            val heart = inside(HeartRateRecord::class).filterIsInstance<HeartRateRecord>().sumOf { r -> r.samples.count { !it.time.isBefore(x.startTime) && !it.time.isAfter(x.endTime) } }
+            // Written by the same app as the workout (a gym workout doesn't get the phone's walking distance);
+            // heart rate from any app (in a gym workout it comes from the watch).
+            fun inside(type: KClass<out Record>, anyApp: Boolean = false) = read[type].orEmpty().filter { r -> val t = span(r); t != null && (anyApp || r.metadata.dataOrigin.packageName == x.metadata.dataOrigin.packageName) && !t.second.isBefore(x.startTime) && !t.first.isAfter(x.endTime) }
+            val heart = inside(HeartRateRecord::class, anyApp = true).filterIsInstance<HeartRateRecord>().sumOf { r -> r.samples.count { !it.time.isBefore(x.startTime) && !it.time.isAfter(x.endTime) } }
             sessions.put(org.json.JSONObject()
                 .put("start", x.startTime.toEpochMilli()).put("end", x.endTime.toEpochMilli())
                 .put("type", typeName(x.exerciseType)).put("title", x.title ?: org.json.JSONObject.NULL)
