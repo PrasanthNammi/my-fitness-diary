@@ -6,9 +6,10 @@ import { AiBadge, ConfirmSheet, Empty, OverflowMenu, Segmented, Sheet, TabChips,
 import { useDB } from '../../data/store';
 import { exerciseName, exercises, training, workouts } from '../../data/repositories';
 import { countSets, workingVolume } from '../../domain/training';
-import { duration, fmtVolume } from '../../lib/format';
+import { duration, fmtNum, fmtVolume } from '../../lib/format';
 import { ExerciseThumb } from './ExercisePicker';
 import { FoundActivities } from './FoundActivities';
+import { avgKmh, pace } from '../../domain/cardio';
 import { navigate } from '../../lib/router';
 import { blockSummary, FolderChoice, folderNameError, resolveFolderChoice, type FolderChoiceValue } from './common';
 import { RenameSheet } from './ActiveWorkout';
@@ -209,13 +210,27 @@ function WorkoutHistory({ onStart }: { onStart: () => void }) {
                 <span className="name ellipsis">{w.title}</span>
                 <span className="date">{new Date(w.startedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
               </span>
-              <span className="history-stats tnum">
-                <span><b>{duration((w.endedAt - w.startedAt) / 1000)}</b></span>
-                <span><b>{fmtVolume(workingVolume(w.exercises), unit)}</b></span>
-                <span><b>{sets}</b> {sets === 1 ? 'set' : 'sets'}</span>
-                <AiBadge addedBy={w.addedBy} />
-              </span>
-              <span className="history-exercises ellipsis">{w.exercises.map((b) => exerciseName(b.exerciseId)).join(' · ')}</span>
+              {w.cardio ? (
+                // A run, walk or ride from Health Connect: distance and pace (speed for rides) instead of volume and sets.
+                <>
+                  <span className="history-stats tnum">
+                    <span><b>{duration((w.endedAt - w.startedAt) / 1000)}</b></span>
+                    {w.cardio.km != null && <span><b>{fmtNum(w.cardio.km, 2)}</b> km</span>}
+                    <span>{w.cardio.kind === 'cycling' ? <><b>{fmtNum(avgKmh(w.cardio, (w.endedAt - w.startedAt) / 1000) ?? 0, 1)}</b> km/h</> : <><b>{pace(avgKmh(w.cardio, (w.endedAt - w.startedAt) / 1000))}</b> /km</>}</span>
+                  </span>
+                  <span className="history-exercises ellipsis">{w.cardio.app}</span>
+                </>
+              ) : (
+                <>
+                  <span className="history-stats tnum">
+                    <span><b>{duration((w.endedAt - w.startedAt) / 1000)}</b></span>
+                    <span><b>{fmtVolume(workingVolume(w.exercises), unit)}</b></span>
+                    <span><b>{sets}</b> {sets === 1 ? 'set' : 'sets'}</span>
+                    <AiBadge addedBy={w.addedBy} />
+                  </span>
+                  <span className="history-exercises ellipsis">{w.exercises.map((b) => exerciseName(b.exerciseId)).join(' · ')}</span>
+                </>
+              )}
             </button>
           </div>
         );
