@@ -1,3 +1,5 @@
+import { useDistanceUnit } from '../../lib/distanceUnits';
+import { fmtDistance, kmTo } from '../../domain/distance';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {BarChart3,ChevronRight,Crown,History,ImageOff,Trophy,X} from 'lucide-react';
@@ -46,10 +48,14 @@ export function ExercisePage({exercise,onClose}:{exercise:Exercise;onClose:()=>v
  const metrics:Metric[]=[...(fields.includes('weightKg')&&ex.tracking!=='assisted_bodyweight'?['weight'] as Metric[]:[]),...(fields.includes('reps')?['reps'] as Metric[]:[]),...(['weight_reps','weighted_bodyweight'].includes(ex.tracking)?['volume','estimate'] as Metric[]:[]),...(fields.includes('timeSec')?['time'] as Metric[]:[]),...(fields.includes('distanceKm')?['distance'] as Metric[]:[]),...(fields.includes('floors')?['floors'] as Metric[]:[]),...(fields.includes('steps')?['steps'] as Metric[]:[])];
  const selected=metrics.includes(metric)?metric:metrics[0]||'reps';
  const chartInfo=chartDescriptions[selected];
- const metricUnit=(m:Metric)=>['weight','volume','estimate'].includes(m)?unit:m==='distance'?'km':m==='time'?'s':metricLabels[m].toLowerCase();
- const display=(v:number,m:Metric)=>['weight','volume','estimate'].includes(m)?kgTo(v,unit):v;
- const points=useMemo(()=>sessions.flatMap(({workout,blocks})=>{const values=blocks.flatMap(b=>b.sets.map(s=>setMetrics(b,s)[selected]).filter((v):v is number=>v!=null));if(!values.length)return [];return [{x:workout.startedAt,y:display(selected==='volume'?values.reduce((a,b)=>a+b,0):Math.max(...values),selected)}]}),[sessions,selected,unit]);
- const summary=(s:SetEntry)=>fields.map(f=>s[f]==null?'–':f==='timeSec'?mss(s[f]!):f==='weightKg'?`${fmtNum(kgTo(s[f]!,unit),2)} ${weightHeading(ex.tracking,unit)}`:f==='distanceKm'?`${fmtNum(s[f]!,2)} km`:String(s[f])).join(' × ');
+ const dist=useDistanceUnit(ex.id,ex);
+ const display=(v:number,m:Metric)=>['weight','volume','estimate'].includes(m)?kgTo(v,unit):m==='distance'?kmTo(v,dist):v;
+ const raw=useMemo(()=>sessions.flatMap(({workout,blocks})=>{const values=blocks.flatMap(b=>b.sets.map(s=>setMetrics(b,s)[selected]).filter((v):v is number=>v!=null));if(!values.length)return [];return [{x:workout.startedAt,y:display(selected==='volume'?values.reduce((a,b)=>a+b,0):Math.max(...values),selected)}]}),[sessions,selected,unit,dist]);
+ // Times of two minutes or more (runs, rows, long holds) read better in minutes than as "3,760 s".
+ const inMinutes=selected==='time'&&raw.some(p=>p.y>=120);
+ const points=useMemo(()=>inMinutes?raw.map(p=>({...p,y:p.y/60})):raw,[raw,inMinutes]);
+ const metricUnit=(m:Metric)=>['weight','volume','estimate'].includes(m)?unit:m==='distance'?dist:m==='time'?(inMinutes?'min':'s'):metricLabels[m].toLowerCase();
+ const summary=(s:SetEntry)=>fields.map(f=>s[f]==null?'–':f==='timeSec'?mss(s[f]!):f==='weightKg'?`${fmtNum(kgTo(s[f]!,unit),2)} ${weightHeading(ex.tracking,unit)}`:f==='distanceKm'?fmtDistance(s[f]!,dist):String(s[f])).join(' × ');
  const day=(t:number)=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
  const level=ex.entry?.level?ex.entry.level[0].toUpperCase()+ex.entry.level.slice(1):null;
  const headline=(['weight','estimate','volume','time','distance','reps'] as Metric[]).map(m=>stats?.best.values[m]).filter((r):r is NonNullable<typeof r>=>!!r).slice(0,3);
@@ -69,7 +75,7 @@ export function ExercisePage({exercise,onClose}:{exercise:Exercise;onClose:()=>v
   {tab==='history'&&(sessions.length?[...sessions].reverse().map(({workout,blocks})=><section key={workout.id} className="exercise-history card"><div className="exercise-card-head"><strong>{workout.title}</strong><time>{day(workout.startedAt)}</time></div>{blocks.map(b=>{const labels=setLabels(b.sets);return b.sets.filter(s=>s.done).map(s=>{const rec=stats?.earned.get(s.id);return <div className="exercise-history-set" key={s.id}><span className={`set-label ${s.type}`}>{labels[b.sets.indexOf(s)]}</span><span className="grow tnum">{summary(s)}{s.rpe!=null&&<span className="muted"> · RPE {s.rpe}</span>}</span>{rec&&<Crown className="record-crown" aria-label={rec.map(r=>metricLabels[r.metric]).join(', ')}/>}</div>})})}</section>):<div className="exercise-empty"><History aria-label="No history"/></div>)}
   {tab==='charts'&&<><div className="exercise-metrics" role="group" aria-label="Chart">{metrics.map(m=><button className="chip" key={m} aria-pressed={selected===m} onClick={()=>setMetric(m)}>{m==='weight'?'Heaviest':metricLabels[m]}</button>)}</div><section className="card exercise-chart" aria-label={chartInfo.title}><div className="exercise-card-head"><h3>{chartInfo.title}</h3><InfoButton title={chartInfo.title} lines={[chartInfo.description,'Gold crowns in History mark the sets that set a record.']}/></div>{points.length?<LineChart key={`${selected}-${range}-${ex.id}`} points={points} unit={metricUnit(selected)} label={chartInfo.title} format={v=>fmtNum(v,1)}/>:<div className="exercise-empty"><BarChart3 aria-label="No chart data"/></div>}</section></>}
   {tab==='records'&&(stats&&(headline.length||repsAt.length)?<>
-   {headline.length>0&&<div className="record-cards">{headline.map(r=><div className="card record-card" key={r.metric}><Trophy aria-hidden="true"/><span className="k">{r.metric==='weight'?'Heaviest':r.metric==='estimate'?'Best 1RM':`Best ${metricLabels[r.metric].toLowerCase()}`}</span><strong className="tnum">{fmtNum(display(r.value,r.metric),1)}<small> {metricUnit(r.metric)}</small></strong><time>{day(r.date)}</time></div>)}</div>}
+   {headline.length>0&&<div className="record-cards">{headline.map(r=><div className="card record-card" key={r.metric}><Trophy aria-hidden="true"/><span className="k">{r.metric==='weight'?'Heaviest':r.metric==='estimate'?'Best 1RM':`Best ${metricLabels[r.metric].toLowerCase()}`}</span><strong className="tnum">{r.metric==='time'?mss(r.value):<>{fmtNum(display(r.value,r.metric),1)}<small> {metricUnit(r.metric)}</small></>}</strong><time>{day(r.date)}</time></div>)}</div>}
    {repsAt.length>0&&<section className="card reps-at"><div className="eyebrow">Best reps at each weight</div>{repsAt.map(r=><div className="reps-at-row" key={r.setId}><strong className="tnum">{fmtNum(kgTo(r.weight??0,unit),2)} {unit}</strong><span className="grow tnum">{fmtNum(r.value,0)} reps</span><time>{day(r.date)}</time></div>)}</section>}
   </>:<div className="exercise-empty"><Crown aria-label="No records"/></div>)}
   {tab==='guide'&&<ExerciseGuide exercise={ex} onSelect={setEx}/>}

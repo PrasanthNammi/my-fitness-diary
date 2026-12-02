@@ -74,6 +74,10 @@ export function duration(sec: number): string {
   return `${Math.floor(sec)}s`;
 }
 
+/** A workout's length, or null when none was recorded (ChatGPT / Claude may log a workout without one: start = end). */
+export const workoutDuration = (w: { startedAt: number; endedAt: number }): string | null =>
+  w.endedAt - w.startedAt >= 60_000 ? duration((w.endedAt - w.startedAt) / 1000) : null;
+
 export const fmtInt = (n: number) => Math.round(n).toLocaleString();
 export function fmtNum(n: number | null | undefined, digits = 1): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '—';

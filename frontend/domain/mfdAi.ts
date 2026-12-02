@@ -151,3 +151,26 @@ export function cardSummary(c: Card): string {
     case 'start': return `start routine ${c.name}`;
   }
 }
+
+/** Household sizes (grams of one), for correcting a photo estimate. A katori is the small bowl Katori's data uses. */
+export const HOUSEHOLD: Record<string, number> = { katori: 150, bowl: 250, plate: 300, cup: 240, glass: 250 };
+const BOWLISH = new Set(['g', 'ml', 'serving', 'portion', 'katori', 'bowl', 'plate', 'cup']);
+const HALVES: [number, string][] = [[0.5, '½'], [1, '1'], [1.5, '1½'], [2, '2']];
+
+/** The same food in another unit (values per unit follow the grams). */
+export function resize(l: FoodLine, unit: string, unitGrams: number, qty: number): FoodLine {
+  const k = unitGrams / (l.grams || 1);
+  const s = (x: number) => Math.round(x * k * 100) / 100;
+  return { ...l, unit, grams: unitGrams, qty, kcal: s(l.kcal), p: s(l.p), c: s(l.c), f: s(l.f) };
+}
+
+export interface SizeOption { label: string; unit: string; grams: number; qty: number }
+/** Sizes to tap instead of typing grams: ½, 1, 1½, 2 of the food's own unit (½ plate, 2 rotis …) and, for bowl-type
+ *  foods (rice, dal, curry, salad), a katori and a bowl. Weighed lines (g / ml) get the household sizes only. */
+export function sizeOptions(l: FoodLine): SizeOption[] {
+  const own = l.unit !== 'g' && l.unit !== 'ml'
+    ? HALVES.map(([q, t]) => ({ label: `${t} ${q > 1 && !/s$/.test(l.unit) ? l.unit + "s" : l.unit}`, unit: l.unit, grams: l.grams, qty: q })) : [];
+  const house = BOWLISH.has(l.unit)
+    ? ['katori', 'bowl', 'plate'].filter((u) => u !== l.unit).map((u) => ({ label: `1 ${u}`, unit: u, grams: HOUSEHOLD[u]!, qty: 1 })) : [];
+  return [...own, ...house];
+}

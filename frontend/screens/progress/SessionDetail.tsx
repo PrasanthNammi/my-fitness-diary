@@ -1,3 +1,4 @@
+import { distanceText } from '../../lib/distanceUnits';
 import { useState } from 'react';
 import { ClipboardList, CopyPlus, Pencil, Trash2 } from 'lucide-react';
 import { CopyWorkoutSheet } from '../training/CopyWorkoutSheet';
@@ -7,7 +8,7 @@ import { useDB } from '../../data/store';
 import { exerciseName, exercises, workouts as workoutRepo } from '../../data/repositories';
 import { ExerciseThumb } from '../training/ExercisePicker';
 import { volumeParts } from '../training/ActiveWorkout';
-import { duration, fmtNum, fmtVolume, kgTo, longDate, mss } from '../../lib/format';
+import { duration, workoutDuration, fmtNum, fmtVolume, kgTo, longDate, mss } from '../../lib/format';
 import { navigate } from '../../lib/router';
 import { HeartRateCard, useHeartFromHealth } from './HeartRate';
 import { CardioCard } from './CardioCard';
@@ -49,7 +50,7 @@ export function SessionDetail({ id }: { id: string }) {
           </div>
         ) : (
           <div className="wo-summary three">
-            <div><div className="k">Duration</div><div className="v">{duration((w.endedAt - w.startedAt) / 1000)}</div></div>
+            <div><div className="k">Duration</div><div className="v">{workoutDuration(w) ?? '–'}</div></div>
             <div><div className="k">Volume</div><div className="v">{volumeParts(fmtVolume(workingVolume(w.exercises), unit))}</div></div>
             <div><div className="k">Sets</div><div className="v">{sets}</div></div>
           </div>
@@ -78,7 +79,7 @@ export function SessionDetail({ id }: { id: string }) {
                         if (f === 'weightKg') return `${fmtNum(kgTo(v, unit), 2)} ${unit}`;
                         if (f === 'reps') return `${v} reps`;
                         if (f === 'timeSec') return mss(v);
-                        return `${fmtNum(v, 2)} km`;
+                        return distanceText(v, b.exerciseId);
                       })
                       .filter(Boolean)
                       .join(b.tracking === 'weight_reps' ? ' × ' : ' · ')}

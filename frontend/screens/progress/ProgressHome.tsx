@@ -12,7 +12,7 @@ import {
   BODY_LIMITS, bodySeries, buckets, checkinNumber, isRecoveryRow, localISO, RANGES, rangeStart, recoveryCheckins, summary, workoutsInRange,
   type RangeDays, type StatMetric,
 } from '../../domain/progressStats';
-import { cmTo, fmtInt, fmtNum, kgTo, mss, parseDecimal, todayISO, toCm, toKg } from '../../lib/format';
+import { cmTo, fmtInt, workoutDuration, fmtNum, kgTo, mss, parseDecimal, todayISO, toCm, toKg } from '../../lib/format';
 import { navigate } from '../../lib/router';
 import { connectHealth, syncHealth, useHealth } from '../../lib/health';
 import { MuscleStats } from './MuscleStats';
@@ -126,7 +126,7 @@ function Calendar() {
       <div className="progress-day">
         {shown.map((w) => (
           <button key={w.id} className="progress-link" onClick={() => navigate(`/training/history/${w.id}`)}>
-            <span className="grow"><span className="name">{w.title}</span><span className="sub tnum">{shortDay(localISO(w.startedAt))} · {Math.round((w.endedAt - w.startedAt) / 60000)} min · {w.exercises.reduce((n, b) => n + b.sets.filter((s) => s.done).length, 0)} sets</span></span>
+            <span className="grow"><span className="name">{w.title}</span><span className="sub tnum">{shortDay(localISO(w.startedAt))} · {workoutDuration(w) && `${workoutDuration(w)} · `}{w.exercises.reduce((n, b) => n + b.sets.filter((s) => s.done).length, 0)} sets</span></span>
             <ChevronRight aria-hidden="true" />
           </button>
         ))}

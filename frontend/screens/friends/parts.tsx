@@ -1,3 +1,4 @@
+import { distanceText } from '../../lib/distanceUnits';
 // Friends building blocks (Lovable design): feed card, workout page, hours chart, comparison, activity.
 // Data comes in as props from FriendsScreen; numbers come from domain/socialStats.
 import { useMemo, useState, type ReactNode } from 'react';
@@ -32,7 +33,7 @@ export function StatRow({ w, unit, records, withSets }: { w: Workout; unit: Unit
   const run = runSummary(w);
   const items: [string, ReactNode][] = run
     ? [['Time', durationText(Math.round(run.sec / 60))], ['Distance', `${fmtNum(run.km ?? 0, 2)} km`], run.ride ? ['Speed', `${fmtNum(run.kmh ?? 0, 1)} km/h`] : ['Pace', `${pace(run.kmh)} /km`]]
-    : [['Time', durationText(minutesOf(w))], ['Volume', fmtVolume(workingVolume(w.exercises), unit)]];
+    : [...(minutesOf(w) > 0 ? [['Time', durationText(minutesOf(w))] as [string, ReactNode]] : []), ['Volume', fmtVolume(workingVolume(w.exercises), unit)]];
   if (withSets) items.push(['Sets', String(workSets(w))]);
   if (records) items.push(['Records', <span key="r" className="fr-records"><Medal aria-hidden="true" />{records}</span>]);
   return <div className="fr-stats tnum">{items.map(([k, v]) => <div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div>;
@@ -105,7 +106,7 @@ export function SetTable({ w, unit, records, exerciseOf, nameOf, onExercise }: {
         <div className="fr-sets" role="table" aria-label={nameOf(b.exerciseId)}>
           <div className="fr-set head" role="row"><span role="columnheader">Set</span><span role="columnheader">{head}</span></div>
           {b.sets.map((s, i) => {
-            const v = fields.map((f) => { const x = s[f]; if (x == null) return null; return f === 'weightKg' ? `${fmtNum(kgTo(x, unit), 2)} ${unit}` : f === 'reps' ? (fields.includes('weightKg') ? String(x) : `${x} reps`) : f === 'timeSec' ? mss(x) : f === 'distanceKm' ? `${fmtNum(x, 2)} km` : String(x); }).filter(Boolean).join(fields.includes('weightKg') && fields.includes('reps') ? ' × ' : ' · ');
+            const v = fields.map((f) => { const x = s[f]; if (x == null) return null; return f === 'weightKg' ? `${fmtNum(kgTo(x, unit), 2)} ${unit}` : f === 'reps' ? (fields.includes('weightKg') ? String(x) : `${x} reps`) : f === 'timeSec' ? mss(x) : f === 'distanceKm' ? distanceText(x, b.exerciseId) : String(x); }).filter(Boolean).join(fields.includes('weightKg') && fields.includes('reps') ? ' × ' : ' · ');
             const pr = records?.get(s.id);
             return <div key={s.id} className="fr-set" role="row"><span role="cell" className={`set-label ${s.type}`}>{labels[i]}</span><span role="cell"><span className="tnum">{v || '—'}</span>{pr && <span className="fr-pr-chips">{pr.map((k) => <span key={k} className="fr-pr"><Medal aria-hidden="true" />{k}</span>)}</span>}</span></div>;
           })}

@@ -23,6 +23,7 @@ import { checkinNumber, isRecoveryRow, mergeHealthDays, mergeHealthWeights, type
 
 import { startTimer, prepareActiveBlock, logSetValues, findPrevious, ordinalWithinType } from '../domain/training';
 import { celebrate } from '../lib/haptics';
+import { noteFeature } from '../lib/usage';
 import { undoAiChange } from '../domain/aiChanges';
 
 export const newSet = (type: SetType = 'normal', from?: Partial<SetEntry>): SetEntry => ({
@@ -295,6 +296,7 @@ export const diary = {
   add(date: ISODate, meal: Meal, food: Food, amount: number, unit: PortionUnit): DiaryEntry {
     const e: DiaryEntry = { id: uid(), date, meal, food, amount, unit, createdAt: Date.now() };
     update((d) => void d.diary.push(e));
+    if (food.id.startsWith('katori:')) noteFeature('indian_dish');
     return e;
   },
   /** Copies entries to another day or meal as new entries (same food and portion). */

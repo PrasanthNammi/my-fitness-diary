@@ -20,6 +20,31 @@ that commit builds.
   ChatGPT's upload refuses zips holding its build tools. The bundle leaves it out, and
   `MANIFEST.txt` says how many files that is (step 5's "only in GitHub" count).
 
+### Database: staging first
+
+Staging drifted from production once (2 Dec 2026); since then every release checks it.
+
+1. Fingerprint both databases with `database/schema-fingerprint.sql` (read-only). Every line must match.
+   If one differs, its detail query names the objects; bring staging back in line before going on.
+2. Run each of the release's SQL files on **staging** at the release commit:
+   `select mfd_private.staging_run_at('<full commit>', 'database/<file>.sql');`
+3. Run the phone smoke test (below) against staging.
+4. The person runs the same SQL files on **production** (never Claude). Fingerprint again: both match.
+
+### Phone smoke test (about 10 minutes)
+
+The same check before every release, on a real phone with the MFD Test app, against staging:
+
+1. Swap the first two lines of `hosting/worker/mfd.ts` to staging (address and publishable key, in
+   the staging notes). **Never commit this.** Then `npm run dev`.
+2. If the Android app changed: `cd android && ./gradlew :app:assembleDebug -PmfdTestSite=http://localhost:5173 -PmfdWebDebug=true`,
+   then `adb install -r` the APK.
+3. `adb reverse tcp:5173 tcp:5173`, open MFD Test, signed in to the staging test account.
+4. `node scripts/phone-smoke.mjs` (add `--ai` to send one MFD AI message). It refuses to run unless
+   the account is a staging test account, and only reads and navigates. It must end with `PASS`.
+5. By hand, for what a script can't do: one photo in MFD AI, one set logged in a workout with the
+   watch, Health Connect check. Then put `hosting/worker/mfd.ts` back (`git checkout hosting/worker/mfd.ts`).
+
 ## 2. Ship it (ChatGPT Work mode, in the Sites project)
 
 Attach the bundle zip. Paste this prompt and fill in the hashes:

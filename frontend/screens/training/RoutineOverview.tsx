@@ -1,3 +1,5 @@
+import { distanceText, distanceUnitOf } from '../../lib/distanceUnits';
+import { kmTo } from '../../domain/distance';
 import { exerciseThumbnail } from '../../catalogue/media';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Dumbbell, Pencil, Play } from 'lucide-react';
@@ -19,12 +21,13 @@ function RoutineThumbnail({ exercise }: { exercise?: Exercise }) {
   return <span className="routine-thumbnail" aria-hidden="true">{src&&!failed?<img src={src} alt="" loading="lazy" decoding="async" width="52" height="52" onError={()=>setFailed(true)}/>:<Dumbbell size={24}/>}</span>;
 }
 function plannedSummary(b: ExerciseBlock): string {
+  const dist=distanceUnitOf(b.exerciseId,exercises.byId(b.exerciseId));
   const parts=[`${b.sets.length} ${b.sets.length===1?'set':'sets'}`];
   for(const field of trackingFields(b.tracking).filter(f=>f!=='weightKg')) {
     const values=b.sets.map(s=>s[field]).filter((v):v is number=>v!=null&&Number.isFinite(v));
     if(!values.length)continue;
-    const lo=Math.min(...values),hi=Math.max(...values),format=(n:number)=>field==='timeSec'?mss(n):fmtNum(n,2);
-    const unit=field==='timeSec'?'':field==='distanceKm'?' km':` ${field}`;
+    const lo=Math.min(...values),hi=Math.max(...values),format=(n:number)=>field==='timeSec'?mss(n):field==='distanceKm'?kmTo(n,dist).toLocaleString():fmtNum(n,2);
+    const unit=field==='timeSec'?'':field==='distanceKm'?` ${dist}`:` ${field}`;
     parts.push(`${format(lo)}${hi!==lo?`–${format(hi)}`:''}${unit}`);
   }
   return parts.join(' · ');
@@ -39,7 +42,7 @@ export function RoutineOverview({ routineId }: { routineId: string }) {
   const trend=useMemo(()=>routineTrend(sessions),[sessions]);
   const latest=useMemo(()=>new Map(routine?.exercises.map(b=>[b.exerciseId,lastExerciseSession(b.exerciseId,history)])),[routine,history]);
   const date=(value:number)=>new Date(value).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
-  const summary=(b:ExerciseBlock,s:SetEntry)=>trackingFields(b.tracking).map(f=>s[f]==null?'–':f==='weightKg'?`${fmtNum(kgTo(s[f]!,unit),2)} ${weightHeading(b.tracking,unit)}`:f==='timeSec'?mss(s[f]!):f==='distanceKm'?`${fmtNum(s[f]!,2)} km`:String(s[f])).join(' × ');
+  const summary=(b:ExerciseBlock,s:SetEntry)=>trackingFields(b.tracking).map(f=>s[f]==null?'–':f==='weightKg'?`${fmtNum(kgTo(s[f]!,unit),2)} ${weightHeading(b.tracking,unit)}`:f==='timeSec'?mss(s[f]!):f==='distanceKm'?distanceText(s[f]!,b.exerciseId):String(s[f])).join(' × ');
   if(!routine)return <><TopBar title="Routine" back="/training"/><div className="screen"><Empty icon={Dumbbell} title="Routine not found"/></div></>;
   const last=sessions.at(-1);
   return <>
@@ -58,7 +61,7 @@ export function RoutineOverview({ routineId }: { routineId: string }) {
       </div>
       {sessions.length>0&&<div className="routine-stats" aria-label="Routine summary">
         <div><div className="k">Sessions</div><div className="v">{sessions.length}</div></div>
-        <div><div className="k">Avg. time</div><div className="v">{duration(sessions.reduce((n,w)=>n+(w.endedAt-w.startedAt),0)/sessions.length/1000)}</div></div>
+        <div><div className="k">Avg. time</div><div className="v">{(()=>{const timed=sessions.filter(w=>w.endedAt-w.startedAt>=60_000);return timed.length?duration(timed.reduce((n,w)=>n+(w.endedAt-w.startedAt),0)/timed.length/1000):'–'})()}</div></div>
         <div><div className="k">Best volume</div><div className="v">{fmtVolume(Math.max(...sessions.map(w=>workingVolume(w.exercises))),unit)}</div></div>
       </div>}
       <section className="routine-trend card" aria-label="Routine performance">

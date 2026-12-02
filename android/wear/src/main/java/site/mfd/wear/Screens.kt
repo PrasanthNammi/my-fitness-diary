@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -197,11 +198,13 @@ private fun ExerciseRow(b: Block, inSuperset: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** Live heart rate during a workout ("♥ 132"), hidden until the first reading. */
+/** Live heart rate during a workout ("♥ 132"), hidden until the first reading; "♥ Take back" when another app took it. */
 @Composable
 fun HeartChip() {
     val v = WorkoutService.bpm.intValue
-    if (v > 0) Text("♥ $v", color = C.failure, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+    if (WorkoutService.lost.value) Text("♥ Take back", color = C.failure, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp,
+        modifier = androidx.compose.ui.Modifier.clickable { WorkoutService.takeBack() })
+    else if (v > 0) Text("♥ $v", color = C.failure, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
 }
 
 @Composable

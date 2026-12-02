@@ -6,7 +6,7 @@ import { AiBadge, ConfirmSheet, Empty, OverflowMenu, Segmented, Sheet, TabChips,
 import { useDB } from '../../data/store';
 import { exerciseName, exercises, training, workouts } from '../../data/repositories';
 import { countSets, workingVolume } from '../../domain/training';
-import { duration, fmtNum, fmtVolume } from '../../lib/format';
+import { duration, workoutDuration, fmtNum, fmtVolume } from '../../lib/format';
 import { ExerciseThumb } from './ExercisePicker';
 import { FoundActivities } from './FoundActivities';
 import { pace, runSummary } from '../../domain/cardio';
@@ -224,7 +224,7 @@ function WorkoutHistory({ onStart }: { onStart: () => void }) {
               ) : (
                 <>
                   <span className="history-stats tnum">
-                    <span><b>{duration((w.endedAt - w.startedAt) / 1000)}</b></span>
+                    {workoutDuration(w) && <span><b>{workoutDuration(w)}</b></span>}
                     <span><b>{fmtVolume(workingVolume(w.exercises), unit)}</b></span>
                     <span><b>{sets}</b> {sets === 1 ? 'set' : 'sets'}</span>
                     <AiBadge addedBy={w.addedBy} />
