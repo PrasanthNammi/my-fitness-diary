@@ -6,6 +6,7 @@ import { ConfirmSheet, Empty, Notice, TopBar, toast } from '../../components/ui'
 import { useDB } from '../../data/store';
 import { workouts as workoutRepo } from '../../data/repositories';
 import { goBack, navigate } from '../../lib/router';
+import { uid } from '../../lib/format';
 import { ExerciseBlockView } from '../training/ExerciseBlockView';
 import { ExercisePicker } from '../training/ExercisePicker';
 import { joinSuperset, leaveSuperset, moveBlock, SupersetSheet, supersetLetters } from '../training/common';
@@ -14,11 +15,21 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const dateValue = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const timeValue = (t: number) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
-/** Manual edit of a finished workout from history: details, exercises and sets. */
+/** A new workout typed in by hand: started an hour ago (to the 5 minutes), 45 minutes, no exercises yet. */
+function blankWorkout(): Workout {
+  const start = Math.floor((Date.now() - 3600_000) / 300_000) * 300_000;
+  return { id: uid(), title: 'Workout', routineId: null, startedAt: start, endedAt: start + 45 * 60_000, exercises: [] };
+}
+
+/** Manual edit of a finished workout from history: details, exercises and sets. `id` "new" logs a past workout
+ *  by hand (a second session that day, or one done without the app). */
 export function WorkoutEditor({ id }: { id: string }) {
-  const w = useDB((d) => d.workouts.find((x) => x.id === id));
+  const isNew = id === 'new';
+  const [blank] = useState<Workout | null>(() => (isNew ? blankWorkout() : null));
+  const found = useDB((d) => d.workouts.find((x) => x.id === id));
+  const w = isNew ? blank : found;
   const weightUnit = useDB((d) => d.settings.weightUnit);
-  const back = `/training/history/${id}`;
+  const back = isNew ? '/training/history' : `/training/history/${id}`;
 
   const [title, setTitle] = useState(w?.title ?? '');
   const [date, setDate] = useState(w ? dateValue(w.startedAt) : '');
@@ -59,9 +70,9 @@ export function WorkoutEditor({ id }: { id: string }) {
     setTried(true);
     if (Object.values(errors).some(Boolean)) return;
     const next: Workout = { ...w, title: title.trim(), startedAt, endedAt: startedAt + mins * 60000, exercises: logged };
-    workoutRepo.updateWorkout(next);
-    toast('Workout saved');
-    navigate(back, { replace: true });
+    if (isNew) workoutRepo.addWorkout(next); else workoutRepo.updateWorkout(next);
+    toast(isNew ? 'Workout added' : 'Workout saved');
+    navigate(`/training/history/${next.id}`, { replace: true });
   };
   const updateBlock = (i: number, b: ExerciseBlock) => setBlocks((l) => l.map((x, j) => (j === i ? b : x)));
   const err = (m: string | null) => tried && m && <div className="err" role="alert">{m}</div>;
@@ -69,7 +80,7 @@ export function WorkoutEditor({ id }: { id: string }) {
   return (
     <>
       <TopBar
-        title="Edit Workout"
+        title={isNew ? 'Log Workout' : 'Edit Workout'}
         center
         bordered
         back={back}

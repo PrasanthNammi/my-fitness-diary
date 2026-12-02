@@ -11,6 +11,7 @@ import { allowedUnits, withServingWeight, fibreTarget } from '../../domain/nutri
 import { AiBadge, ConfirmSheet, Empty, OverflowMenu, Segmented, Sheet, TopBar, toast } from '../../components/ui';
 import { DateStrip } from '../../components/DateStrip';
 import { selectDay } from '../../lib/daySelection';
+import { todayISO } from '../../lib/format';
 import { navigate } from '../../lib/router';
 import { useDB } from '../../data/store';
 import { entryNutrients, MEALS, useDay, useSelectedDate, useTargets } from '../../data/selectors';
@@ -54,7 +55,7 @@ export function FoodScreen({ day }: { day?: string } = {}) {
     {feedback&&<div className="food-feedback" role="status"><span>{feedback.text}</span><button onClick={()=>{if(feedback.kind==='add')diary.remove(feedback.entry.id);else diary.restore(feedback.entry,feedback.at);setFeedback(null)}}>Undo</button><button className="icon-btn" aria-label="Dismiss confirmation" onClick={()=>setFeedback(null)}><X size={16}/></button></div>}
     <section className="card food-day" aria-label="Daily nutrition totals">
       <div className="food-day-top">
-        <div><span className="eyebrow">Eaten</span><div className="tnum"><span className="big">{fmtInt(energyValue(total.kcal,eU))}</span>{t&&<span className="of"> / {fmtInt(energyValue(t.kcal,eU))} {eU}</span>}</div></div>
+        <div><span className="eyebrow">{date > todayISO() ? 'Planned' : 'Eaten'}</span><div className="tnum"><span className="big">{fmtInt(energyValue(total.kcal,eU))}</span>{t&&<span className="of"> / {fmtInt(energyValue(t.kcal,eU))} {eU}</span>}</div></div>
         {t&&<span className={`food-day-left tnum ${left<0?'over':''}`}>{fmtInt(energyValue(Math.abs(left),eU))} {eU} {left<0?'over':'left'}</span>}
       </div>
       {t&&<div className="food-day-bar"><span className={left<0?'over':''} style={{width:`${Math.min(100,t.kcal>0?total.kcal/t.kcal*100:0)}%`}}/></div>}

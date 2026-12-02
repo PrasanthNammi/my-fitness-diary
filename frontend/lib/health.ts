@@ -26,15 +26,21 @@ export type HealthDayRead = { date: string; sleep: number | null; steps: number 
 type Day = HealthDayRead;
 export type HealthState = 'off' | 'on' | 'reconnect';
 
-let last = 0, running: Promise<number> | null = null;
+let last = 0, running: Promise<number> | null = null, retry: ReturnType<typeof setTimeout> | null = null;
+const RETRY_MS = 1500;
 /** Reads the last 7 days into the check-ins (at most every 10 minutes unless `force`). Returns days changed. */
 export function syncHealth(force = false): Promise<number> {
   if (!healthSupported() || read() !== 'on') return Promise.resolve(0);
   if (running) return running;
   if (!force && Date.now() - last < EVERY_MS) return Promise.resolve(0);
   // Only into a fully loaded diary (never while it is starting or reconciling with the cloud).
+  // Opening MFD usually lands here before that: try again every 1.5 s until it is loaded, so the day's sleep, steps and HRV show
+  // right away instead of only after leaving and coming back.
   const s = engine()?.peek();
-  if (!s?.ready || s.starting || s.reconciling) return Promise.resolve(0);
+  if (!s?.ready || s.starting || s.reconciling) {
+    if (!retry) retry = setTimeout(() => { retry = null; if (!document.hidden) void syncHealth(force); }, RETRY_MS);
+    return Promise.resolve(0);
+  }
   last = Date.now();
   const to = todayISO(), from = addDays(to, -(DAYS - 1));
   running = ask<{ days?: Day[]; error?: string }>('healthRead', { from, to }, 30_000)

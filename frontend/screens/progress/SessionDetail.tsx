@@ -10,6 +10,8 @@ import { volumeParts } from '../training/ActiveWorkout';
 import { duration, fmtNum, fmtVolume, kgTo, longDate, mss } from '../../lib/format';
 import { navigate } from '../../lib/router';
 import { HeartRateCard, useHeartFromHealth } from './HeartRate';
+import { ExercisePage } from '../training/ExercisePage';
+import type { Exercise } from '../../domain/types';
 
 /** One finished workout from history: totals and every logged set, with Edit and Delete. */
 export function SessionDetail({ id }: { id: string }) {
@@ -17,6 +19,8 @@ export function SessionDetail({ id }: { id: string }) {
   const unit = useDB((d) => d.settings.weightUnit);
   const [del, setDel] = useState(false);
   const [copy, setCopy] = useState(false);
+  // Tapping an exercise opens the same page as in Routines: its history, charts, records and guide.
+  const [open, setOpen] = useState<Exercise | null>(null);
   useHeartFromHealth(w);
   if (!w) {
     return (
@@ -44,7 +48,12 @@ export function SessionDetail({ id }: { id: string }) {
           const labels = setLabels(b.sets);
           return (
             <section key={b.id} className="ex-block" aria-label={exerciseName(b.exerciseId)}>
-              <div className="session-ex-head"><ExerciseThumb exercise={exercises.byId(b.exerciseId)} /><span className="ex-name">{exerciseName(b.exerciseId)}</span></div>
+              {(() => {
+                const ex = exercises.byId(b.exerciseId);
+                return <button type="button" className="session-ex-head" disabled={!ex} onClick={() => ex && setOpen(ex)} aria-label={`View ${exerciseName(b.exerciseId)} stats`}>
+                  <ExerciseThumb exercise={ex} /><span className="ex-name">{exerciseName(b.exerciseId)}</span>
+                </button>;
+              })()}
               {b.note && <p className="small muted" style={{ margin: '0 0 4px' }}>{b.note}</p>}
               {b.sets.map((s, i) => (
                 <div key={s.id} className="row tnum" style={{ minHeight: 28, fontSize: 14 }}>
@@ -69,6 +78,7 @@ export function SessionDetail({ id }: { id: string }) {
           );
         })}
       </div>
+      {open && <ExercisePage exercise={open} onClose={() => setOpen(null)} />}
       <CopyWorkoutSheet workout={copy ? w : null} onClose={() => setCopy(false)} />
       <ConfirmSheet open={del} onClose={() => setDel(false)} title="Delete this workout?" body="It will be removed from your history and progress charts." confirmLabel="Delete" danger onConfirm={() => {
         workoutRepo.deleteWorkout(w.id);

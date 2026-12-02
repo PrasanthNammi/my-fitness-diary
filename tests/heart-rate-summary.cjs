@@ -11,10 +11,20 @@ const H=require(out);
 assert.equal(H.maxHeartRate(26),194);assert.equal(H.maxHeartRate(null),190);assert.equal(H.maxHeartRate(5),207,'age kept in a sensible range');
 assert.deepEqual([60,97,117,136,156,175,190].map(b=>H.zoneIndex(b,194)),[0,0,1,2,3,4,4]);
 const hr=H.heartSeries({interval:15,bpm:[100,120,0,140,160,180]},'watch');
-assert.deepEqual(H.zoneSeconds(hr,194),[15,15,15,15,15],'gaps not counted');
+assert.deepEqual(H.zoneSeconds(hr,194),[15,30,15,15,15],'a short gap counts with the line between its readings (130 bpm, zone 2)');
 assert.deepEqual(H.heartPoints(hr).map(p=>p.t),[7.5,22.5,52.5,67.5,82.5]);
-assert.deepEqual(H.heartBetween(hr,15,60),{avg:130,max:140});assert.equal(H.heartBetween(hr,30,45),null);
-console.log('PASS heart-rate zones: 220 − age, five zones, time in each, gaps left out');
+assert.deepEqual(H.filledPoints(hr).map(p=>[p.t,p.bpm,p.est]),[[7.5,100,false],[22.5,120,false],[37.5,130,true],[52.5,140,false],[67.5,160,false],[82.5,180,false]]);
+assert.deepEqual(H.heartBetween(hr,15,60),{avg:130,max:140,min:120});assert.deepEqual(H.heartBetween(hr,30,45),{avg:130,max:130,min:130});
+assert.equal(H.heartMin(hr),100);
+// A watch outside workout mode: a reading about once a minute. All 60 minutes count, not 15 s per reading.
+const sparse=H.heartSeries({interval:15,bpm:Array.from({length:240},(_,i)=>i%4===0?120:0)},'health');
+assert.equal(H.zoneSeconds(sparse,194).reduce((a,b)=>a+b,0),(237)*15,'first to last reading, every step');
+// Readings exactly 10 minutes apart are joined; further apart stay a gap.
+const ten=H.heartSeries({interval:15,bpm:[120,...Array(39).fill(0),130]},'health');
+assert.deepEqual(H.filledPoints(ten).map(p=>p.bpm),[120,...Array.from({length:39},(_,k)=>Math.round(120+10*(k+1)/40)),130]);
+const longer=H.heartSeries({interval:15,bpm:[120,...Array(40).fill(0),130]},'health');
+assert.equal(H.filledPoints(longer).length,2,'10 min 15 s apart: a gap');
+console.log('PASS heart-rate zones: 220 − age, five zones, time in each, gaps up to 10 minutes filled with a line');
 
 // Calories (Keytel 2005): needs weight and age.
 assert.equal(H.estimateKcal(130,60,80,30,'male'),Math.round((-55.0969+0.6309*130+0.1988*80+0.2017*30)/4.184*60));

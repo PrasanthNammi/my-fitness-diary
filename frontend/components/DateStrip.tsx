@@ -31,8 +31,13 @@ function useLoggedDays() {
  * Date heading + week strip. Tap the heading for a month calendar (with Today); swipe the strip for earlier weeks.
  * Overview dots distinguish food, workouts, or both; Food dots show food only. Future days can't be picked.
  */
+/** Days ahead the food diary (and MFD AI) can plan. */
+export const FOOD_DAYS_AHEAD = 7;
+
 export function DateStrip({ date, mode = 'overview' }: { date: ISODate; mode?: ActivityMode }) {
   const today = todayISO();
+  // Food can be planned up to a week ahead; everything else is the past.
+  const last = mode === 'food' ? addDays(today, FOOD_DAYS_AHEAD) : today;
   const logged = useLoggedDays();
   const activityFor = (day: ISODate): DayActivity => {
     const food = logged.food.has(day);
@@ -40,9 +45,9 @@ export function DateStrip({ date, mode = 'overview' }: { date: ISODate; mode?: A
     return food ? (workout ? 'both' : 'food') : workout ? 'workout' : '';
   };
   const [open, setOpen] = useState(false);
-  const pick = (d: ISODate) => profileRepo.setSelectedDate(d > today ? today : d);
-  const thisWeek = mondayOf(today);
-  // Weeks shown: from `first` up to this week. Grows backwards when you reach the start.
+  const pick = (d: ISODate) => profileRepo.setSelectedDate(d > last ? last : d);
+  const thisWeek = mondayOf(last);
+  // Weeks shown: from `first` up to this week (or the week of the last day food can be planned). Grows backwards when you reach the start.
   const [first, setFirst] = useState(() => addDays(mondayOf(date < today ? date : today), -7 * CHUNK));
   useEffect(() => { if (mondayOf(date) < first) setFirst(addDays(mondayOf(date), -7 * CHUNK)); }, [date, first]);
   const weeks = useMemo(() => Array.from({ length: weeksBetween(first, thisWeek) + 1 }, (_, i) => addDays(first, i * 7)), [first, thisWeek]);
@@ -76,9 +81,9 @@ export function DateStrip({ date, mode = 'overview' }: { date: ISODate; mode?: A
                 <button
                   key={d}
                   type="button"
-                  className={`date-cell${d === today ? ' today' : ''}`}
+                  className={`date-cell${d === today ? ' today' : ''}${d > today && d <= last ? ' future' : ''}`}
                   aria-pressed={d === date}
-                  disabled={d > today}
+                  disabled={d > last}
                   aria-label={[dt.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), activityLabel[activity]].filter(Boolean).join('. ')}
                   onClick={() => pick(d)}
                 >
@@ -93,18 +98,18 @@ export function DateStrip({ date, mode = 'overview' }: { date: ISODate; mode?: A
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} title="Choose a date" label="Choose a date"
         headerActions={<button type="button" className="btn btn-ghost btn-sm" onClick={() => { pick(today); setOpen(false); }}>Today</button>}>
-        <MonthCalendar selected={date} today={today} activityFor={activityFor} onPick={(d) => { pick(d); setOpen(false); }} />
+        <MonthCalendar selected={date} today={today} last={last} activityFor={activityFor} onPick={(d) => { pick(d); setOpen(false); }} />
       </Sheet>
     </div>
   );
 }
 
 /** Month grid (from the chosen week start) with dots on logged days; swipe or use the arrows to change month. */
-function MonthCalendar({ selected, today, activityFor, onPick }: { selected: ISODate; today: ISODate; activityFor: (d: ISODate) => DayActivity; onPick: (d: ISODate) => void }) {
+function MonthCalendar({ selected, today, last, activityFor, onPick }: { selected: ISODate; today: ISODate; last: ISODate; activityFor: (d: ISODate) => DayActivity; onPick: (d: ISODate) => void }) {
   const [month, setMonth] = useState(() => selected.slice(0, 7));
   const touch = useRef<number | null>(null);
   const first = fromISODate(month + '-01');
-  const shift = (n: number) => { const d = new Date(first.getFullYear(), first.getMonth() + n, 1); const m = toISODate(d).slice(0, 7); if (m <= today.slice(0, 7)) setMonth(m); };
+  const shift = (n: number) => { const d = new Date(first.getFullYear(), first.getMonth() + n, 1); const m = toISODate(d).slice(0, 7); if (m <= last.slice(0, 7)) setMonth(m); };
   const start = addDays(month + '-01', -daysIntoWeek(first));
   const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const cells = Math.ceil((daysIntoWeek(first) + daysInMonth) / 7) * 7;
@@ -115,7 +120,7 @@ function MonthCalendar({ selected, today, activityFor, onPick }: { selected: ISO
       <div className="month-cal-head">
         <button type="button" className="icon-btn" aria-label="Previous month" onClick={() => shift(-1)}><ChevronLeft /></button>
         <span className="strong" aria-live="polite">{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span>
-        <button type="button" className="icon-btn" aria-label="Next month" disabled={month >= today.slice(0, 7)} onClick={() => shift(1)}><ChevronRight /></button>
+        <button type="button" className="icon-btn" aria-label="Next month" disabled={month >= last.slice(0, 7)} onClick={() => shift(1)}><ChevronRight /></button>
       </div>
       <div className="month-cal-grid" role="grid">
         {names.map((n, i) => <span key={i} className="month-cal-dow" aria-hidden="true">{n}</span>)}
@@ -124,7 +129,7 @@ function MonthCalendar({ selected, today, activityFor, onPick }: { selected: ISO
           if (!inMonth) return <span key={d} />;
           const activity = activityFor(d);
           return (
-            <button key={d} type="button" className={`month-cal-day${d === today ? ' today' : ''}`} aria-pressed={d === selected} disabled={d > today}
+            <button key={d} type="button" className={`month-cal-day${d === today ? ' today' : ''}${d > today && d <= last ? ' future' : ''}`} aria-pressed={d === selected} disabled={d > last}
               aria-label={[fromISODate(d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), activityLabel[activity]].filter(Boolean).join('. ')} onClick={() => onPick(d)}>
               <span className="tnum">{fromISODate(d).getDate()}</span>
               <span className={`dot${activity ? ` ${activity}` : ''}`} aria-hidden="true" />

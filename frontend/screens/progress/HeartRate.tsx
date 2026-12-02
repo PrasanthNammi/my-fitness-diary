@@ -1,11 +1,11 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, ClipboardList, Heart, Watch } from 'lucide-react';
 import { getDB, useDB } from '../../data/store';
 import { exerciseName, exercises, workouts as workoutRepo } from '../../data/repositories';
 import type { HeartRateSeries, Workout } from '../../domain/types';
-import { HR_ZONES, estimateKcal, exerciseSections, heartBetween, heartPoints, maxHeartRate, seriesFromSamples, zoneIndex, zoneSeconds } from '../../domain/heartRate';
+import { HR_ZONES, estimateKcal, exerciseSections, filledPoints, heartBetween, heartMin, maxHeartRate, seriesFromSamples, zoneIndex, zoneSeconds } from '../../domain/heartRate';
 import { readWorkoutHeart } from '../../lib/health';
-import { duration, fmtInt, longDate, mss, toISODate } from '../../lib/format';
+import { duration, fmtInt, longDate, toISODate } from '../../lib/format';
 import { navigate } from '../../lib/router';
 import { Empty, TopBar } from '../../components/ui';
 import { ExerciseThumb } from '../training/ExercisePicker';
@@ -24,19 +24,24 @@ export function SourceLine({ source }: { source: HeartRateSeries['source'] }) {
   return <p className="hr-source"><Watch aria-hidden="true" />From {source === 'watch' ? 'Galaxy Watch' : 'Health Connect'}</p>;
 }
 
-export function ZoneBar({ seconds }: { seconds: number[] }) {
+/** Zone 5 at the top: each zone's colour, name, bpm range, a bar of its share, minutes and percent. */
+export function ZoneRows({ seconds, max }: { seconds: number[]; max: number }) {
   const total = seconds.reduce((a, b) => a + b, 0) || 1;
+  const top = Math.max(...seconds, 1);
   return (
-    <div>
-      <div className="hr-zonebar" aria-hidden="true">{seconds.map((s, i) => s > 0 && <span key={i} style={{ width: `${(s / total) * 100}%`, background: zoneColor(i) }} />)}</div>
-      <div className="hr-zones">
-        {HR_ZONES.map((z, i) => (
-          <div key={z.z} aria-label={`Zone ${z.z}, ${z.label}: ${Math.round((seconds[i] ?? 0) / 60)} minutes`}>
-            <b><span className="dot" style={{ background: zoneColor(i) }} />Z{z.z}</b>
-            <span className="muted tnum">{Math.round((seconds[i] ?? 0) / 60)} min</span>
+    <div className="hr-zone-rows">
+      {HR_ZONES.map((z, i) => ({ z, i })).reverse().map(({ z, i }) => {
+        const sec = seconds[i] ?? 0, from = Math.round(z.from * max), to = i < HR_ZONES.length - 1 ? Math.round(HR_ZONES[i + 1]!.from * max) - 1 : null;
+        return (
+          <div key={z.z} className="hr-zone-row" aria-label={`Zone ${z.z}, ${z.label}: ${Math.round(sec / 60)} minutes`}>
+            <span className="tag" style={{ background: zoneColor(i) }}>Z{z.z}</span>
+            <span className="name">{z.label}<small className="tnum">{i === 0 ? `< ${to! + 1}` : to === null ? `${from}+` : `${from}–${to}`} bpm</small></span>
+            <span className="bar"><i style={{ width: `${(sec / top) * 100}%`, background: zoneColor(i) }} /></span>
+            <span className="mins tnum">{Math.round(sec / 60)}<small> min</small></span>
+            <span className="pct tnum">{Math.round((sec / total) * 100)}%</span>
           </div>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 }
@@ -72,41 +77,58 @@ export function HeartRateCard({ w }: { w: Workout }) {
         <div><div className="k">Max</div><div className="v">{hr.max} <small>bpm</small></div></div>
         <div><div className="k">Calories</div><div className="v">{kcal === null ? '–' : fmtInt(kcal)} <small>kcal est.</small></div></div>
       </div>
-      <ZoneBar seconds={zoneSeconds(hr, who.max)} />
+      <Curve hr={hr} w={w} mini />
       <SourceLine source={hr.source} />
     </button>
   );
 }
 
-/** The graph: zone bands, the heart-rate line with its peak, and when each exercise was done. */
-function Graph({ hr, w, max }: { hr: HeartRateSeries; w: Workout; max: number }) {
+/** Minutes on the time axis: about five labels whatever the length. */
+const tickStep = (minutes: number) => [1, 2, 5, 10, 15, 20, 30, 60].find((m) => minutes / m <= 6) ?? 120;
+
+/** The heart rate as a filled curve (short pauses between readings joined with a line), the bpm scale on the right,
+ *  minutes below and, on the full page, each exercise's picture where it started. Dragging along it shows the bpm
+ *  and the exercise at that moment (`onPick`). */
+function Curve({ hr, w, mini, picked, onPick }: { hr: HeartRateSeries; w: Workout; mini?: boolean; picked?: number | null; onPick?: (t: number | null) => void }) {
   const total = Math.max(hr.interval, (w.endedAt - w.startedAt) / 1000);
-  const points = heartPoints(hr), sections = exerciseSections(w);
-  const W = 340, H = 180;
-  const lo = Math.max(40, Math.floor((Math.min(...points.map((p) => p.bpm)) - 10) / 10) * 10), hi = Math.max(max, hr.max + 5);
-  const x = (t: number) => (Math.min(t, total) / total) * W, y = (b: number) => H - ((b - lo) / (hi - lo)) * H;
-  // Gaps without readings break the line.
-  const path = points.map((p, i) => `${i && p.t - points[i - 1]!.t <= hr.interval * 2 ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.bpm).toFixed(1)}`).join('');
-  const peak = points.find((p) => p.bpm === hr.max)!;
+  const pts = useMemo(() => filledPoints(hr), [hr]);
+  const sections = mini ? [] : exerciseSections(w);
+  const W = 340, H = mini ? 72 : 190, R = mini ? 0 : 30;
+  const lo = Math.floor((heartMin(hr) - 5) / 5) * 5, hi = Math.ceil((hr.max + 5) / 5) * 5;
+  const x = (t: number) => (Math.min(t, total) / total) * (W - R), y = (b: number) => H - ((b - lo) / (hi - lo)) * H;
+  // Runs of values; a silence over 10 minutes splits the curve.
+  const runs: (typeof pts)[] = [];
+  pts.forEach((p, i) => { if (!i || p.t - pts[i - 1]!.t > hr.interval * 1.5) runs.push([]); runs[runs.length - 1]!.push(p); });
+  const line = (r: typeof pts) => r.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.bpm).toFixed(1)}`).join('');
+  const area = (r: typeof pts) => `${line(r)}L${x(r[r.length - 1]!.t).toFixed(1)},${H}L${x(r[0]!.t).toFixed(1)},${H}Z`;
+  const step = tickStep(total / 60), ticks = Array.from({ length: Math.floor(total / 60 / step) + 1 }, (_, i) => i * step);
+  const at = picked == null ? null : pts.reduce<(typeof pts)[number] | null>((best, p) => (!best || Math.abs(p.t - picked) < Math.abs(best.t - picked) ? p : best), null);
+  const pick = (e: React.PointerEvent) => {
+    if (!onPick) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const t = ((e.clientX - r.left) / (r.width * (W - R) / W)) * total;
+    onPick(Math.max(0, Math.min(total, t)));
+  };
+  const id = mini ? 'hr-fill-mini' : 'hr-fill';
   return (
-    <svg viewBox={`0 0 ${W} ${H + (sections.length ? 34 : 4)}`} className="hr-graph" role="img" aria-label={`Heart rate during the workout, average ${hr.avg}, max ${hr.max} bpm`}>
-      {HR_ZONES.map((z, i) => {
-        const top = i === HR_ZONES.length - 1 ? hi : HR_ZONES[i + 1]!.from * max, bottom = Math.max(lo, z.from * max);
-        return top > lo && <rect key={z.z} x={0} width={W} y={y(Math.min(hi, top))} height={Math.max(0, y(bottom) - y(Math.min(hi, top)))} fill={zoneColor(i)} opacity={0.1} />;
-      })}
-      <path d={path} fill="none" stroke="var(--failure)" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={x(peak.t)} cy={y(peak.bpm)} r={4} fill="var(--failure)" stroke="var(--surface)" strokeWidth={2} />
-      <text x={Math.min(W - 52, x(peak.t) + 6)} y={Math.max(12, y(peak.bpm) - 6)} fontSize={11} fontWeight={800} fill="var(--text)">Max {hr.max}</text>
-      {sections.map((s, i) => {
-        const left = x(s.start), width = x(s.end) - left;
-        return (
-          <g key={i}>
-            <rect x={left + 1} width={Math.max(1, width - 2)} y={H + 8} height={6} rx={3} fill={i % 2 ? 'var(--faint)' : 'var(--brand)'} />
-            {width >= 36 && <text x={left + 2} y={H + 28} fontSize={9} fontWeight={700} fill="var(--muted)">{exerciseName(s.exerciseId).split(/[\s(]/)[0]}</text>}
-          </g>
-        );
-      })}
-    </svg>
+    <div className={`hr-curve${mini ? ' mini' : ''}`}
+      onPointerDown={(e) => { if (!onPick) return; try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* keep following without capture */ } pick(e); }}
+      onPointerMove={(e) => { if (onPick && e.buttons) pick(e); }}>
+      <svg viewBox={`0 0 ${W} ${H + (mini ? 0 : 22)}`} role="img" aria-label={`Heart rate during the workout, average ${hr.avg}, max ${hr.max} bpm`}>
+        <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--failure)" stopOpacity={mini ? 0.35 : 0.45} /><stop offset="1" stopColor="var(--failure)" stopOpacity={0.04} /></linearGradient></defs>
+        {!mini && <>
+          {[hi, Math.round((hi + lo) / 2), lo].map((b) => <g key={b}><line x1={0} x2={W - R} y1={y(b)} y2={y(b)} className="hr-grid" /><text x={W - R + 6} y={y(b) + 4} className="hr-axis">{b}</text></g>)}
+          {ticks.map((m) => <g key={m}><line x1={x(m * 60)} x2={x(m * 60)} y1={0} y2={H} className="hr-grid dashed" /><text x={x(m * 60)} y={H + 16} className="hr-axis" textAnchor={m ? 'middle' : 'start'}>{m} min</text></g>)}
+        </>}
+        {runs.map((r, i) => <g key={i}><path d={area(r)} fill={`url(#${id})`} /><path d={line(r)} fill="none" stroke="var(--failure)" strokeWidth={mini ? 1.6 : 2} strokeLinejoin="round" strokeLinecap="round" /></g>)}
+        {at && <g><line x1={x(at.t)} x2={x(at.t)} y1={0} y2={H} stroke="var(--text)" strokeWidth={1.5} /><circle cx={x(at.t)} cy={y(at.bpm)} r={5} fill="var(--failure)" stroke="var(--surface)" strokeWidth={2} /></g>}
+      </svg>
+      {sections.length > 0 && <div className="hr-ex-track" style={{ width: `${((W - R) / W) * 100}%` }} aria-hidden="true">
+        {sections.map((sec, i) => <span key={i} className={`seg${i % 2 ? ' alt' : ''}`} style={{ left: `${(x(sec.start) / (W - R)) * 100}%`, width: `${((x(sec.end) - x(sec.start)) / (W - R)) * 100}%` }} />)}
+        {sections.filter((sec, i) => i === 0 || sections[i - 1]!.exerciseId !== sec.exerciseId).map((sec, i) =>
+          <span key={i} className="pic" style={{ left: `${(x(sec.start) / (W - R)) * 100}%` }}><ExerciseThumb exercise={exercises.byId(sec.exerciseId)} /></span>)}
+      </div>}
+    </div>
   );
 }
 
@@ -114,6 +136,7 @@ function Graph({ hr, w, max }: { hr: HeartRateSeries; w: Workout; max: number })
 export function HeartRatePage({ id }: { id: string }) {
   const w = useDB((d) => d.workouts.find((x) => x.id === id));
   const who = usePerson(w);
+  const [picked, setPicked] = useState<number | null>(null);
   const perExercise = useMemo(() => {
     if (!w?.heartRate) return [];
     const hr = w.heartRate, by = new Map<string, { sum: number; n: number }>();
@@ -134,17 +157,33 @@ export function HeartRatePage({ id }: { id: string }) {
     );
   }
   const hr = w.heartRate, total = (w.endedAt - w.startedAt) / 1000;
+  const sections = exerciseSections(w);
+  const now = picked == null ? null : sections.find((x) => picked >= x.start && picked <= x.end) ?? null;
+  const range = picked == null ? null : heartBetween(hr, Math.max(0, picked - 30), picked + 30);
+  const kcal = estimateKcal(hr.avg, total / 60, who.kg, who.age, who.sex);
   return (
     <>
       <TopBar title="Heart rate" back={`/training/history/${id}`} bordered center />
       <div className="screen hr-page">
         <div className="card card-pad">
-          <b>{w.title}</b>
-          <p className="small muted tnum" style={{ margin: '2px 0 10px' }}>{longDate(w.startedAt)} · {duration(total)} · avg {hr.avg} · max {hr.max} bpm</p>
-          <Graph hr={hr} w={w} max={who.max} />
-          <div className="hr-legend small muted"><span>Bands = zones</span><span className="tnum">0:00 – {mss(Math.round(total))}</span></div>
+          <div className="hr-readout" aria-live="polite">
+            {picked == null ? <>
+              <span className="who"><b>{w.title}</b><small className="muted">{longDate(w.startedAt)} · {duration(total)}</small></span>
+            </> : <>
+              {now && <ExerciseThumb exercise={exercises.byId(now.exerciseId)} />}
+              <span className="who"><small className="muted ellipsis">{now ? exerciseName(now.exerciseId) : 'Between exercises'}</small>
+                <b className="tnum">{range ? (range.min === range.max ? `${range.min}` : `${range.min}–${range.max}`) : '–'} bpm <small className="muted">at minute {Math.floor(picked / 60)}</small></b></span>
+            </>}
+          </div>
+          <Curve hr={hr} w={w} picked={picked} onPick={setPicked} />
         </div>
-        <div className="card card-pad"><p className="hr-eyebrow">Time in zones</p><ZoneBar seconds={zoneSeconds(hr, who.max)} /></div>
+        <div className="hr-tiles">
+          <div className="card"><span className="k">Average</span><span className="v tnum">{hr.avg}<small> bpm</small></span></div>
+          <div className="card"><span className="k">Max</span><span className="v tnum">{hr.max}<small> bpm</small></span></div>
+          <div className="card"><span className="k">Min</span><span className="v tnum">{heartMin(hr)}<small> bpm</small></span></div>
+          <div className="card"><span className="k">Calories</span><span className="v tnum">{kcal === null ? '–' : fmtInt(kcal)}<small> kcal</small></span></div>
+        </div>
+        <div className="card card-pad"><p className="hr-eyebrow">Time in zones</p><ZoneRows seconds={zoneSeconds(hr, who.max)} max={who.max} /></div>
         {perExercise.length > 0 && (
           <div className="card card-pad">
             <p className="hr-eyebrow">Per exercise</p>

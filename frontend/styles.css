@@ -468,6 +468,11 @@ button.list-row:hover { background: var(--row-alt); }
 .date-cell[aria-pressed='true'] .dow { color: color-mix(in srgb, var(--on-ink) 70%, transparent); }
 .date-cell.today:not([aria-pressed='true']) .dom { color: var(--accent); }
 .date-cell:disabled { opacity: .4; cursor: default; box-shadow: none; }
+/* Days ahead (food can be planned a week ahead): see-through with a dashed edge, also when picked or logged. */
+.date-cell.future { background: transparent; box-shadow: none; border: 1.5px dashed var(--line-2); opacity: .6; }
+.date-cell.future[aria-pressed='true'] { background: var(--ink); border-color: transparent; opacity: .55; }
+.month-cal-day.future { border: 1.5px dashed var(--line-2); opacity: .6; }
+.month-cal-day.future[aria-pressed='true'] { opacity: .55; border-color: transparent; }
 .month-cal { padding-bottom: 8px; touch-action: pan-y; }
 .month-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .month-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 2px; }
@@ -957,6 +962,8 @@ ol.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .session-ex-head .ex-thumb { width: 40px; height: 40px; flex: none; border-radius: 10px; overflow: hidden; background: var(--photo-bg); border: 1px solid var(--line-2); display: grid; place-items: center; color: var(--muted); }
 .session-ex-head .ex-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .session-ex-head .ex-name { min-width: 0; }
+button.session-ex-head { width: 100%; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+button.session-ex-head:disabled { color: inherit; cursor: default; }
 .ex-thumb:not(:has(img)) { background: var(--surface-2); }
 :is(.session-ex-head, .ex-head, .thumb-stack, .catalogue-family) .ex-thumb:not(:has(img)) { background: var(--surface-2); }
 
@@ -1920,6 +1927,42 @@ button.watch-strip { cursor: pointer; }
 .hr-graph { width: 100%; height: auto; display: block; }
 .hr-legend { display: flex; justify-content: space-between; margin-top: 6px; }
 .hr-eyebrow { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+/* Heart-rate curve (Hevy-like): filled area, scale on the right, minutes below, exercise pictures on a track. */
+.hr-curve { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.hr-curve svg { width: 100%; height: auto; display: block; overflow: visible; }
+.hr-curve.mini { margin: 2px 0 4px; pointer-events: none; }
+.hr-grid { stroke: var(--line); stroke-width: 1; }
+.hr-grid.dashed { stroke-dasharray: 3 4; }
+.hr-axis { font-size: 10px; font-weight: 600; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.hr-ex-track { position: relative; height: 40px; margin-top: 4px; }
+.hr-ex-track .seg { position: absolute; top: 0; height: 5px; border-radius: 3px; background: var(--brand); opacity: .85; }
+.hr-ex-track .seg.alt { background: var(--faint); opacity: 1; }
+.hr-ex-track .pic { position: absolute; top: 10px; transform: translateX(-2px); }
+.hr-ex-track .pic .ex-thumb { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; border: 2px solid var(--surface); background: var(--photo-bg); box-shadow: 0 1px 4px rgba(0,0,0,.18); display: grid; place-items: center; color: var(--muted); }
+.hr-ex-track .pic .ex-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hr-ex-track .pic .ex-thumb svg { width: 14px; height: 14px; }
+.hr-readout { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 8px; }
+.hr-readout .ex-thumb { width: 40px; height: 40px; flex: none; border-radius: 50%; overflow: hidden; background: var(--photo-bg); display: grid; place-items: center; color: var(--muted); }
+.hr-readout .ex-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.hr-readout .who { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.hr-readout .who b { font-size: 18px; font-weight: 800; }
+.hr-readout .who b small { font-size: 13px; font-weight: 600; }
+.hr-readout .who small { font-size: 13px; }
+.hr-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hr-tiles .card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; margin: 0; }
+.hr-tiles .k { font-size: 12px; font-weight: 700; color: var(--muted); }
+.hr-tiles .v { font-size: 22px; font-weight: 800; }
+.hr-tiles .v small { font-size: 12px; font-weight: 700; color: var(--muted); }
+.hr-zone-rows { display: flex; flex-direction: column; gap: 12px; }
+.hr-zone-row { display: grid; grid-template-columns: 34px minmax(76px, 1fr) minmax(60px, 1.4fr) 52px 38px; align-items: center; gap: 10px; }
+.hr-zone-row .tag { color: #fff; font-size: 11px; font-weight: 800; text-align: center; border-radius: 8px; padding: 5px 0; }
+.hr-zone-row .name { display: flex; flex-direction: column; font-size: 13px; font-weight: 700; min-width: 0; }
+.hr-zone-row .name small { font-size: 11px; font-weight: 600; color: var(--muted); }
+.hr-zone-row .bar { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.hr-zone-row .bar i { display: block; height: 100%; border-radius: 999px; }
+.hr-zone-row .mins { font-size: 15px; font-weight: 800; text-align: right; }
+.hr-zone-row .mins small { font-size: 11px; font-weight: 600; color: var(--muted); }
+.hr-zone-row .pct { font-size: 12px; font-weight: 700; color: var(--muted); text-align: right; }
 .hr-ex { display: flex; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); }
 .hr-ex:last-child { border-bottom: 0; }
 .hr-ex .ellipsis { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; }
@@ -2022,6 +2065,8 @@ button.watch-strip { cursor: pointer; }
 
 /* Reorder exercises (active workout and routine editor): a full page, drag ≡ to move */
 .reorder-page { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* Full screen over the app header: its title bar sits at the very top (the app's sticky offset pushed it over the first row). */
+.reorder-page > .topbar { position: relative; top: 0; flex: none; }
 .reorder-list { flex: 1; overflow-y: auto; padding: 8px 12px; overscroll-behavior: contain; }
 .ro-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 4px; background: var(--bg); position: relative; user-select: none; -webkit-user-select: none; }
 .ro-row.anim { transition: transform 0.18s ease; }
@@ -2522,3 +2567,20 @@ input.switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
 .mfdai-avatar svg { width: 20px; height: 20px; }
 .mfdai-chats .swipe-front { display: block; width: 100%; }
 .mfdai-chatrow { width: 100%; box-sizing: border-box; }
+
+/* Scroll wheel (rest timer): five rows, the middle one chosen, faded towards the edges. */
+.wheel { position: relative; height: 220px; border-radius: 16px; outline: none; }
+.wheel:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.wheel-band { position: absolute; left: 0; right: 0; top: 88px; height: 44px; border-radius: 12px; background: var(--surface-2); pointer-events: none; }
+.wheel-list { position: relative; height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent); }
+.wheel-row { display: block; width: 100%; height: 44px; scroll-snap-align: center; border: 0; background: none; color: var(--muted); font: inherit; font-size: 20px; font-weight: 600; cursor: pointer; }
+.wheel-row.on { color: var(--ink); font-size: 24px; font-weight: 800; }
+
+/* MFD AI: the person's own foods that fit a line, to pick from (or keep the estimate). */
+.mfdai-line { flex-wrap: wrap; }
+.mfdai-pick { flex-basis: 100%; display: flex; flex-wrap: nowrap; gap: 6px; margin: 2px -4px 0; padding: 0 4px 2px; overflow-x: auto; scrollbar-width: none; }
+.mfdai-pick::-webkit-scrollbar { display: none; }
+.mfdai-pick .chip { flex: none; }
+.mfdai-pick .chip { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; font-size: 13px; max-width: 100%; }
+.mfdai-pick .chip svg { width: 13px; height: 13px; flex: none; }

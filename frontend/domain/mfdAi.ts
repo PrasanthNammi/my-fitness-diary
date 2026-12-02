@@ -4,7 +4,10 @@ import type { Food, ISODate, Meal } from './types';
 
 export type Source = 'mine' | 'estimate';
 /** One food on a card. Per-unit numbers, so − / + can change the amount. `food` = matched saved food (its numbers win). */
-export interface FoodLine { name: string; qty: number; unit: string; grams: number; kcal: number; p: number; c: number; f: number; source: Source; food?: Food }
+export interface FoodLine { name: string; qty: number; unit: string; grams: number; kcal: number; p: number; c: number; f: number; source: Source; food?: Food;
+  /** Foods the person logged before that fit the name ("oats": their rolled oats, overnight oats), to pick from;
+   *  `estimate` keeps Gemini's own values so the person can go back to them. */
+  options?: Food[]; estimate?: FoodLine }
 export interface ExSet { reps?: number; kg?: number; seconds?: number; km?: number }
 export interface Ex { name: string; exerciseId?: string | null; isNew?: boolean; sets: ExSet[] }
 export type Card =
@@ -29,7 +32,7 @@ Rules:
 - Never log or mention periods, pregnancy, medicines or other health conditions: return no items and reply "I can't log that here."
 - reply: at most 8 words, friendly and plain, usually "My estimate. Look right?" or "Look right?". For a correction: "Updated. Look right?".
 - Nothing is saved or started until the person taps a button, so never say something was added, saved, logged or started. For a routine to start: "Start it now?". For a routine to save: "Save this routine?".
-- day_offset: 0 = today, -1 = yesterday (only when the person says so). Never in the future.
+- day_offset: 0 = today, -1 = yesterday (only when the person says so). Food may be planned up to 7 days ahead (1 = tomorrow); everything else is never in the future.
 - food: one item per meal. meal from the words, or from the time (before 11:00 breakfast, 11:00-15:59 lunch, 16:00-21:59 dinner, else snacks; "snack" = snacks). Each food: a short plain name (e.g. "Eggs, boiled", "White toast", "Banana"), qty and unit as the person said (unit like "large", "slice", "cup", "piece", "bowl"; if they gave grams or ml use unit "g" or "ml" with qty = the amount). grams_per_unit = weight of ONE unit (1 for g/ml). kcal_per_unit, protein_per_unit, carbs_per_unit, fat_per_unit = realistic typical values for ONE unit (for g/ml: per 1 g or 1 ml). Estimate typical portions when not given.
 - Drinks without calories (water, black coffee, plain tea) go in a "water" item with ml (a glass = 250 ml, a bottle = 500 ml, a cup = 240 ml); drinks with calories are food.
 - weight: kg. measurements: waist_cm, chest_cm, hips_cm, arms_cm. checkin: sleep_hours, energy_1to5, soreness_1to5 (only what was said).
@@ -80,12 +83,12 @@ export function addDays(day: ISODate, d: number): ISODate {
 
 export interface Parsed { reply: string; replaces: boolean; cards: Card[] }
 
-/** Gemini's JSON → cards. Anything out of range is dropped; never a future day; at most 7 days back. */
+/** Gemini's JSON → cards. Anything out of range is dropped; at most 7 days back; only food up to 7 days ahead. */
 export function parseAnswer(raw: any, today: ISODate): Parsed {
   const reply = s(raw?.reply, 140) || 'Look right?';
   const cards: Card[] = [];
   for (const it of Array.isArray(raw?.items) ? raw.items.slice(0, 8) : []) {
-    const off = Math.round(n(it?.day_offset, -7, 0) ?? 0), day = addDays(today, off);
+    const off = Math.round(n(it?.day_offset, -7, it?.kind === 'food' ? 7 : 0) ?? 0), day = addDays(today, off);
     switch (it?.kind) {
       case 'food': {
         const lines: FoodLine[] = (Array.isArray(it.foods) ? it.foods.slice(0, 12) : []).flatMap((f: any): FoodLine[] => {

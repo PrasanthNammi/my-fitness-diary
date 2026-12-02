@@ -237,6 +237,10 @@ export const workouts = {
     });
     return w;
   },
+  /** Adds a finished workout typed in by hand (Training → History → Log a past workout). */
+  addWorkout(w: Workout) {
+    update((d) => void d.workouts.push(w));
+  },
   /** Replaces a finished workout after a manual edit from history. */
   updateWorkout(w: Workout) {
     update((d) => {
