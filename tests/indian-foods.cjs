@@ -30,6 +30,17 @@ assert.ok(two.kcal>I.nutrientsFor(home,2,'serving').kcal,'restaurant richer than
 assert.equal(I.firstPrep(bc),'home');
 console.log('PASS dish as food: id per dish and kitchen, per 100 g with its unit as the serving, unknown fibre stays unknown');
 
+// Loading the file in the app: a failed load or an error answer isn't remembered; the next try loads the dishes.
+(async()=>{
+ const o=path.join(os.tmpdir(),'mfd-indian-load.cjs');esbuild.buildSync({entryPoints:['frontend/lib/indianFoods.ts'],bundle:true,platform:'node',format:'cjs',outfile:o,logLevel:'silent'});
+ const L=require(o);let n=0;const orig=globalThis.fetch;
+ globalThis.fetch=async()=>{n++;if(n===1)throw new Error('offline');if(n===2)return new Response('down',{status:503});return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}});};
+ assert.equal(await L.loadDishes(),null);assert.equal(await L.loadDishes(),null);
+ const d=await L.loadDishes();assert.equal(d.dishes.length,63);assert.equal(await L.loadDishes(),d,'kept once loaded');assert.equal(n,3,'no request after it loaded');
+ globalThis.fetch=orig;
+ console.log('PASS dish file loading: a failed load and an error answer are tried again; kept once loaded');
+})().catch(e=>{console.error(e);process.exit(1)});
+
 // Connector: search_food_database answered by the connector (Katori + Open Food Facts), never the diary RPC.
 (async()=>{
  const S=require((()=>{const o=path.join(os.tmpdir(),'mfd-food-search.cjs');esbuild.buildSync({entryPoints:['hosting/worker/foodSearch.ts'],bundle:true,platform:'node',format:'cjs',outfile:o,logLevel:'silent'});return o;})());

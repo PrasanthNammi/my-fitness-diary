@@ -27,3 +27,10 @@ assert.equal(C.chatDay(now-1000,now),'Today');assert.equal(C.chatDay(now-DAY,now
 // Broken storage doesn't break the app.
 store['mfd-ai-chats']='{oops';assert.deepEqual(C.loadChats(now),[]);
 console.log('PASS MFD AI chats: newest first, kept 7 days after the last message, old chat moved over, titles, added counts, delete one/all');
+// Full storage: chats are kept without their photo thumbnails rather than not at all.
+{const big='data:image/jpeg;base64,'+'A'.repeat(4000);const real=global.localStorage.setItem;
+ global.localStorage.setItem=(k,v)=>{if(String(v).length>3000)throw new Error('QuotaExceededError');real(k,v);};
+ C.deleteAllChats();C.saveChat('p1',[{id:'a',from:'me',text:'lunch',photos:[big,big]},{id:'b',from:'ai',text:'Look right?'}],now);
+ const kept=C.loadChats(now);assert.equal(kept.length,1,'chat kept');assert.equal(kept[0].msgs[0].text,'lunch');assert.equal(kept[0].msgs[0].photos,undefined,'without photos');
+ global.localStorage.setItem=real;
+ console.log('PASS MFD AI chats: when storage is full, chats are kept without photo thumbnails');}

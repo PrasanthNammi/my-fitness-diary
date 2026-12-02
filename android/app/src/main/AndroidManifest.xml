@@ -102,6 +102,10 @@
             </intent-filter>
         </activity>
 
+        <!-- MFD AI meal photos: the camera app writes the photo here (a private cache file shared only for that). -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.photos" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photo_paths" />
+        </provider>
         <!-- How MFD uses health data: Health Connect links here from its permission screens (Android 13 and
              earlier through the action, 14+ through the alias). Static text only. -->
         <activity
