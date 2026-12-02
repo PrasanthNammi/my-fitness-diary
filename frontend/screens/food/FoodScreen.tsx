@@ -11,6 +11,8 @@ import { allowedUnits, withServingWeight, fibreTarget } from '../../domain/nutri
 import { AiBadge, ConfirmSheet, Empty, OverflowMenu, Segmented, Sheet, TopBar, toast } from '../../components/ui';
 import { DateStrip } from '../../components/DateStrip';
 import { selectDay } from '../../lib/daySelection';
+import { useDishes } from '../../lib/indianFoods';
+import { dishFood, firstPrep, KATORI_SOURCE, parseDishId, searchDishes } from '../../domain/indianFoods';
 import { todayISO } from '../../lib/format';
 import { navigate } from '../../lib/router';
 import { useDB } from '../../data/store';
@@ -130,6 +132,15 @@ function FoodPicker({ meal, date, onClose, onAdded }: { meal: Meal | null; date:
     return base.filter((f) => terms.every((t) => `${f.name} ${f.brand ?? ''} ${f.barcode ?? ''}`.toLowerCase().includes(t)));
   }, [tab, all, custom, favIds, q]);
 
+  // Indian dishes (Katori) after your own foods, as you type: the version first in Home → Restaurant → Dhaba;
+  // a dish you've already logged shows once, as yours.
+  const dishData = useDishes();
+  const dishes = useMemo(() => {
+    if (tab !== 'all' || !q.trim()) return [];
+    const mine = new Set(list.map((f) => parseDishId(f.id)?.slug).filter(Boolean));
+    return searchDishes(dishData, q).filter((d) => !mine.has(d.slug)).map((d) => dishFood(d, firstPrep(d))).filter((f): f is Food => !!f);
+  }, [tab, q, list, dishData]);
+
   const barcodeQuery = isValidBarcode(q) ? q.trim() : null;
   const lookingUp = !!lookup?.loading && lookup.code === barcodeQuery;
   const close = () => {
@@ -141,6 +152,8 @@ function FoodPicker({ meal, date, onClose, onAdded }: { meal: Meal | null; date:
   };
 
   const defaultPortion = (f: Food): { amount: number; unit: PortionUnit } =>
+    // An Indian dish: one of its unit (1 katori, 1 roti, 1 plate).
+    parseDishId(f.id) ? { amount: 1, unit: 'serving' } :
     // Grams (or ml) first: one serving's weight when known, otherwise the label amount. Servings only when no weight is known.
     f.refUnit === 'serving' ? { amount: 1, unit: 'serving' } : { amount: f.servingSize ?? f.refAmount, unit: f.refUnit };
 
@@ -150,12 +163,12 @@ function FoodPicker({ meal, date, onClose, onAdded }: { meal: Meal | null; date:
       <div className="food-row" key={key}>
         <button className="main-btn" onClick={() => (f as any).incomplete?setFormOpen({barcode:f.barcode||undefined}):setChosen(f)}>
           <span className="nm ellipsis">{f.name}</span>
-          <span className="mt ellipsis">{f.brand ?? (f.origin === 'custom' ? 'My food' : 'Generic')} · {refText(f)}</span>
+          <span className="mt ellipsis">{f.brand === KATORI_SOURCE && f.servingSize ? `${KATORI_SOURCE} · 1 ${f.servingLabel} (${Math.round(f.servingSize)} g) · ${Math.round(f.kcal * f.servingSize / 100)} kcal` : `${f.brand ?? (f.origin === 'custom' ? 'My food' : 'Generic')} · ${refText(f)}`}</span>
         </button>
         <button className="icon-btn" aria-pressed={fav} aria-label={fav ? `Remove ${f.name} from favourites` : `Add ${f.name} to favourites`} onClick={() => foods.toggleFavourite(f.id, f)}>
           <Star fill={fav ? 'var(--pr)' : 'none'} color={fav ? 'var(--pr-text)' : 'currentColor'} />
         </button>
-        {f.origin === 'custom' && (!(f as any).sharedId||(f as any).creatorId===engine()?.peek().user?.id) && (
+        {f.origin === 'custom' && !parseDishId(f.id) && (!(f as any).sharedId||(f as any).creatorId===engine()?.peek().user?.id) && (
           <OverflowMenu small title={f.name} label={`Options for ${f.name}`} actions={[
             { label: 'Edit food', icon: Pencil, onSelect: () => setFormOpen({ editing: f }) },
             ...((f as any).sharedId?[{ label:'Photos',icon:Camera,onSelect:()=>openTool('photo',(f as any).sharedId)}]:[{ label: 'Delete', icon: Trash2, onSelect: () => setDeleting(f), danger: true }]),
@@ -199,7 +212,7 @@ function FoodPicker({ meal, date, onClose, onAdded }: { meal: Meal | null; date:
           </button>
         )}
         {lookingUp && <p className="food-lookup" role="status">Looking up barcode {barcodeQuery}…</p>}
-        {list.length === 0 ? (
+        {list.length === 0 && dishes.length === 0 ? (
           lookingUp ? null : <div style={{ marginTop: 10 }}>
             {barcodeQuery && lookup?.code === barcodeQuery && tab === 'all' ? (
               <Empty icon={SearchX} title="No food found for this barcode" action={<div className="empty-actions"><button className="btn btn-secondary btn-sm" onClick={() => setFormOpen({ barcode: barcodeQuery })}>Create food</button><button className="btn btn-secondary btn-sm" onClick={() => { setAiBarcode(barcodeQuery); setAiOpen(true); }}>Create with AI</button></div>}>
@@ -216,7 +229,13 @@ function FoodPicker({ meal, date, onClose, onAdded }: { meal: Meal | null; date:
             )}
           </div>
         ) : (
-          list.map((f) => renderRow(f, f.id))
+          <>
+            {list.map((f) => renderRow(f, f.id))}
+            {dishes.length > 0 && <>
+              <div className="label food-source-label">Indian dishes</div>
+              {dishes.map((f) => renderRow(f, f.id))}
+            </>}
+          </>
         )}
       </Sheet>
 
@@ -224,6 +243,7 @@ function FoodPicker({ meal, date, onClose, onAdded }: { meal: Meal | null; date:
         open={!!chosen}
         onClose={() => setChosen(null)}
         food={chosen}
+        onFood={setChosen}
         initial={chosen && meal ? { ...defaultPortion(chosen), meal } : null}
         submitLabel="Add entry"
         onServingWeight={(w) => { if (!chosen) return; diary.setServingWeight(chosen.id, w); setChosen(withServingWeight(chosen, w)); toast('Serving weight saved'); }}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Star, Trash2, X } from 'lucide-react';
 import type { Food, Meal, PortionUnit } from '../../domain/types';
 import { allowedUnits, nutrientsFor } from '../../domain/nutrition';
@@ -7,6 +7,8 @@ import { MEALS } from '../../data/selectors';
 import { useDB } from '../../data/store';
 import { foods } from '../../data/repositories';
 import { fmtNum, fmtInt, parseDecimal } from '../../lib/format';
+import { dishFood, parseDishId, PREP_LABEL, PREPS } from '../../domain/indianFoods';
+import { useDishes } from '../../lib/indianFoods';
 
 export const unitLabel = (food: Food, u: PortionUnit) => (u === 'serving' ? (food.servingLabel ? `Serving (${food.servingLabel})` : 'Serving') : u === 'g' ? 'Grams (g)' : 'Millilitres (ml)');
 
@@ -22,7 +24,7 @@ function macroShare(n: { protein: number; carbs: number; fat: number }) {
 }
 
 export function PortionEditor({
-  open, onClose, food, initial, onSubmit, onDelete, submitLabel, onServingWeight,
+  open, onClose, food, initial, onSubmit, onDelete, submitLabel, onServingWeight, onFood,
 }: {
   open: boolean;
   onClose: () => void;
@@ -33,7 +35,10 @@ export function PortionEditor({
   submitLabel: string;
   /** Saves what one serving weighs, which makes both servings and grams available. */
   onServingWeight?: (weight: number) => void;
+  /** An Indian dish: switch to its home / restaurant / dhaba version (same amount of its unit). */
+  onFood?: (food: Food) => void;
 }) {
+  const dishData = useDishes();
   const favs = useDB((d) => d.favouriteFoodIds);
   const energyUnit = useDB((d) => d.settings.energyUnit);
   const [amount, setAmount] = useState('');
@@ -44,8 +49,13 @@ export function PortionEditor({
   const [weightDraft, setWeightDraft] = useState('');
   useEffect(() => { if (!pendingUnit) setWeightDraft(food?.servingSize ? String(food.servingSize) : ''); }, [food?.servingSize, pendingUnit, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Switching an Indian dish between home / restaurant / dhaba keeps the amount and meal already chosen.
+  const lastDish = useRef<string | null>(null);
   useEffect(() => {
-    if (!open || !food || !initial) return;
+    if (!open || !food || !initial) { lastDish.current = null; return; }
+    const slug = parseDishId(food.id)?.slug ?? null, sameDish = slug !== null && slug === lastDish.current;
+    lastDish.current = slug;
+    if (sameDish) return;
     setAmount(String(initial.amount));
     setUnit(initial.unit);
     setMeal(initial.meal);
@@ -89,6 +99,15 @@ export function PortionEditor({
     >
       <div className="stack">
         <div className="small muted">{food.brand ?? (food.origin === 'custom' ? 'My food' : 'Generic')} · {refText(food)}</div>
+        {(() => {
+          // Indian dish: where it was made changes the recipe and the serving (restaurant food is richer).
+          const id = parseDishId(food.id), dish = id && dishData?.dishes.find((d) => d.slug === id.slug);
+          const preps = dish ? PREPS.filter((p) => dish.versions[p]) : [];
+          if (!dish || !id || !onFood || preps.length < 2) return null;
+          return <div className="prep-chips" role="group" aria-label="Where it was made">
+            {preps.map((p) => <button key={p} type="button" className="chip" aria-pressed={p === id.prep} onClick={() => { const f = dishFood(dish, p); if (f && p !== id.prep) onFood(f); }}>{PREP_LABEL[p]}</button>)}
+          </div>;
+        })()}
         <div className="input-group">
           <Field label="Amount" htmlFor="pe-amount" error={tried ? err : null}>
             <input id="pe-amount" className="input tnum" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={tried && !!err} data-autofocus onFocus={(e) => e.target.select()} />
@@ -96,7 +115,7 @@ export function PortionEditor({
           <SelectField
             label="Unit"
             value={unit}
-            options={offered.map((u) => ({ value: u, label: u === 'serving' ? 'serving' : u, hint: u === 'serving' && food.servingSize ? `1 ${food.servingLabel ?? 'serving'} = ${fmtNum(food.servingSize, 1)} ${weightUnit}` : unitLabel(food, u) }))}
+            options={offered.map((u) => ({ value: u, label: u === 'serving' ? (parseDishId(food.id) && food.servingLabel ? food.servingLabel : 'serving') : u, hint: u === 'serving' && food.servingSize ? `1 ${food.servingLabel ?? 'serving'} = ${fmtNum(food.servingSize, 1)} ${weightUnit}` : unitLabel(food, u) }))}
             onChange={(u) => {
               if (u === unit) return setPendingUnit(null);
               // The other unit needs to know what one serving weighs first: ask right here, once.
