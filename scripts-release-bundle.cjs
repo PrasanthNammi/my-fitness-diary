@@ -10,7 +10,8 @@ const { execFileSync } = require('child_process'), fs = require('fs'), path = re
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 }).trim();
 const [a, b, c, d] = process.argv.slice(2);
 const fromList = a === '--paths';
-const base = fromList ? null : a, target = fromList ? c : b, outDir = (fromList ? d : c) || path.join(os.homedir(), 'Downloads');
+const base = fromList ? null : a, target = fromList ? c : b, outDir = (fromList ? d : c) || path.join(__dirname, 'local', 'out');
+fs.mkdirSync(outDir, { recursive: true });
 if (!target || (fromList && !b)) { console.error('usage: node scripts-release-bundle.cjs <base commit> <target commit> [output dir]\n   or: node scripts-release-bundle.cjs --paths <list file> <target commit> [output dir]'); process.exit(2); }
 
 const commit = git('rev-parse', '--verify', target + '^{commit}');

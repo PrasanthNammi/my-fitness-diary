@@ -1,4 +1,4 @@
-// Writes a dry-run script for the MFD 3.0 database (database/diary/01–11) to ~/Downloads/mfd-db-dry-run.sql.
+// Writes a dry-run script for the MFD 3.0 database (database/diary/01–11) to local/out/mfd-db-dry-run.sql.
 // Pasted into the Supabase SQL editor it builds every table, fills them from every real diary, compares old and new
 // (counts and totals per area), and then ends with an error that carries the report. The error undoes everything,
 // so nothing stays in the database. To keep it small enough for the editor, the exercise library is loaded with only
@@ -60,6 +60,7 @@ ${part('10-account')}
 ${part('11-fill-account')}
 ${report}
 `;
-const file = path.join(os.homedir(), 'Downloads', 'mfd-db-dry-run.sql');
+const file = path.join(__dirname, 'local', 'out', 'mfd-db-dry-run.sql');
+fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(file, out);
 console.log(`${file}: ${(out.length / 1024).toFixed(0)} KB`);

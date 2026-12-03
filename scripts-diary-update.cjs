@@ -1,4 +1,4 @@
-// Writes ~/Downloads/mfd-db-update-<n>.sql: fixes found by the side-by-side check (2026-11-18), for the database
+// Writes local/out/mfd-db-update-<n>.sql: fixes found by the side-by-side check (2026-11-18), for the database
 // installed on 2026-11-17. One transaction (all or nothing), safe to run again. Update 1:
 //   03-training.sql   routine names may repeat (the app allows it; a one-name rule refused a save that swapped two
 //                     names) and each exercise in a workout keeps the tracking it was logged with;
@@ -181,6 +181,7 @@ end $fill$;
 ${u.after}
 commit;
 `;
-const file = process.argv[3] || path.join(os.homedir(), 'Downloads', `mfd-db-update-${n}.sql`);
+const file = process.argv[3] || path.join(__dirname, 'local', 'out', `mfd-db-update-${n}.sql`);
+fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(file, out);
 console.log(`${file}: ${(out.length / 1024).toFixed(0)} KB`);

@@ -1,4 +1,4 @@
-// Step 3 of MFD 3.0: the side-by-side check. Writes ~/Downloads/mfd-db-compare.sql. Pasted into the Supabase SQL editor
+// Step 3 of MFD 3.0: the side-by-side check. Writes local/out/mfd-db-compare.sql. Pasted into the Supabase SQL editor
 // it installs database/diary/12-read.sql inside one transaction, rebuilds every person's diary from the tables
 // (diary.as_envelope) and compares it with the stored document two ways:
 //   1. the data readers use, entry by entry (workouts, sets, meals, weigh-ins, routines, water, recovery);
@@ -160,6 +160,7 @@ begin;
 ${read}
 ${report}
 `;
-const file = process.argv[2] || path.join(os.homedir(), 'Downloads', 'mfd-db-compare.sql');
+const file = process.argv[2] || path.join(__dirname, 'local', 'out', 'mfd-db-compare.sql');
+fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(file, out);
 console.log(`${file}: ${(out.length / 1024).toFixed(0)} KB`);

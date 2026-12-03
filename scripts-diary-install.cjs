@@ -1,4 +1,4 @@
-// Writes the REAL install of the MFD 3.0 database (database/diary/01–11) as numbered files in ~/Downloads/mfd-db-install/,
+// Writes the REAL install of the MFD 3.0 database (database/diary/01–11) as numbered files in local/out/mfd-db-install/,
 // each small enough for the Supabase SQL editor (the full exercise library alone is ~1.9 MB).
 //
 //   1-tables.sql        the foundation, library linking fields, training and nutrition tables and their follow triggers.
@@ -127,7 +127,7 @@ ex.forEach((sql, i) => files.push([`${files.length + 1}-library-texts`, wrap(`fi
 lk.forEach((sql, i) => files.push([`${files.length + 1}-library-links`, wrap(`file ${files.length + 1} of ${n}: exercise muscles and equipment (${i + 1}/${lk.length})`, sql)]));
 files[0][1] = files[0][1].replace('file 1:', `file 1 of ${n}:`);
 
-const dir = process.argv[2] || path.join(os.homedir(), 'Downloads', 'mfd-db-install');
+const dir = process.argv[2] || path.join(__dirname, 'local', 'out', 'mfd-db-install');
 fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
 for (const [name, sql] of files) {

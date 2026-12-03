@@ -10,3 +10,6 @@ node_modules/
 /public/sw.js
 /.sites-runtime/
 .harness/
+
+# Local working files (release zips, generated SQL, notes, demos, private data). Never committed: see local/README.md
+/local/

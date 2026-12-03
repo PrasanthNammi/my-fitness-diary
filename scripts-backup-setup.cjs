@@ -1,4 +1,4 @@
-// Writes ~/Downloads/mfd-backup-setup[-staging].sql: database/backup/backup.sql plus this install's setup values,
+// Writes local/out/mfd-backup-setup[-staging].sql: database/backup/backup.sql plus this install's setup values,
 // then builds the first backup and shows a short report. Run once per database (safe to run again: same token).
 //   * the public key: database/backup/public-key.asc (the private key and its passphrase stay on the owner's Mac);
 //   * the fetch token: random, kept in the macOS Keychain ("MFD backup token" / "... (staging)"); only its SHA-256
@@ -24,6 +24,7 @@ select f.id, f.created_at, f.tables, f.rows, pg_size_pretty(f.plain_bytes) as da
        (select count(*) from cron.job where jobname = 'mfd-daily-backup') as daily_job
 from mfd_backup.files f order by f.id desc limit 1;
 `;
-const file = path.join(os.homedir(), 'Downloads', `mfd-backup-setup${staging ? '-staging' : ''}.sql`);
+const file = path.join(__dirname, 'local', 'out', `mfd-backup-setup${staging ? '-staging' : ''}.sql`);
+fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(file, out);
 console.log(`${file}: ${(out.length / 1024).toFixed(0)} KB; token in Keychain "${service}"`);
