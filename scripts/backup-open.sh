@@ -2,7 +2,7 @@
 # Opens an MFD backup from Google Drive ("MFD backups/mfd-backup-YYYY-MM-DD.json.gpg") on the owner's Mac.
 # Needs the private backup key in GnuPG and its passphrase in the Keychain ("MFD backup key"), both made on
 # 2026-11-19. Writes the plain backup next to the file (…json) and prints a short summary.
-# Usage: scripts/backup-open.sh ~/Downloads/mfd-backup-2026-11-23.json.gpg
+# Usage: scripts/backup-open.sh local/backups/mfd-backup-2026-11-23.json.gpg
 set -euo pipefail
 in="${1:?Usage: scripts/backup-open.sh <mfd-backup-…json.gpg>}"
 out="${in%.gpg}"

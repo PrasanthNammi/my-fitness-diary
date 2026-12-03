@@ -12,7 +12,7 @@ that commit builds.
 - Note the last released commit and the Sites commit it produced. Each release report gives both.
 - Build the release bundle:
   `node scripts-release-bundle.cjs <last released commit> <commit>`.
-  It writes `~/Downloads/mfd-release-<commit>.zip`, containing the exact bytes of every changed
+  It writes `local/out/mfd-release-<commit>.zip`, containing the exact bytes of every changed
   file and a `MANIFEST.txt`, and checks each file's hash before finishing. The bundle is needed
   because ChatGPT's GitHub reader can't move binary files (images, GIFs); GitHub is only used
   to check hashes.

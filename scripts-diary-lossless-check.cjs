@@ -1,4 +1,4 @@
-// Writes ~/Downloads/mfd-db-lossless-check.sql: step 2a's proof on the real diaries, changing nothing.
+// Writes local/out/mfd-db-lossless-check.sql: step 2a's proof on the real diaries, changing nothing.
 // In one transaction that ends with an error carrying the report (so everything is undone): installs the "extra"
 // columns and the new copy/rebuild code (02-library, 03-training, 05-fill-training, 12-read), refills every diary's
 // training, then compares, per person, the training rebuilt from the tables with the stored diary, EXACTLY (as JSON:
@@ -46,6 +46,7 @@ begin
     || rpad('Who', 10) || rpad('What', 14) || lpad('items', 7) || lpad('diff', 7) || chr(10) || rep;
 end $chk$;
 `;
-const file = process.argv[2] || path.join(os.homedir(), 'Downloads', 'mfd-db-lossless-check.sql');
+const file = process.argv[2] || path.join(__dirname, 'local', 'out', 'mfd-db-lossless-check.sql');
+fs.mkdirSync(path.dirname(file), { recursive: true });
 fs.writeFileSync(file, out);
 console.log(`${file}: ${(out.length / 1024).toFixed(0)} KB`);
