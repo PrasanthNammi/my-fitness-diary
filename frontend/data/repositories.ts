@@ -150,19 +150,24 @@ export const training = {
 
 // ── Active workout ────────────────────────────────────────────────
 export const workouts = {
-  start(routine: Routine | null) {
+  /** `from`: a workout the watch already started (its id, start time, and the ids it gave the exercises and sets),
+   *  so what was logged there meanwhile fits. Ids that aren't usable are made here instead. */
+  start(routine: Routine | null, from?: { id?: string; startedAt?: number; blockIds?: string[]; setIds?: string[][] }) {
+    const used = new Set<string>();
+    const take = (v: unknown) => (typeof v === 'string' && /^[\w-]{8,64}$/.test(v) && !used.has(v) ? (used.add(v), v) : uid());
     const blocks: ExerciseBlock[] = routine
-      ? structuredClone(routine.exercises).map((b) => ({ ...b, id: uid(), sets: b.sets.map((s) => ({ ...s, suggested: undefined, id: uid(), done: false })) }))
+      ? structuredClone(routine.exercises).map((b, i) => ({ ...b, id: take(from?.blockIds?.[i]), sets: b.sets.map((s, k) => ({ ...s, suggested: undefined, id: take(from?.setIds?.[i]?.[k]), done: false })) }))
       : [];
     let plannedBlocks = blocks.map(prepareActiveBlock);
     // Targets the user accepted for this routine (Use) become the faded values of the new workout.
     const accepted = routine ? activeSuggestion(getDB().aiSuggestions, routine.id, getDB().workouts) : null;
     if (accepted?.status === 'used') plannedBlocks = withTargets(plannedBlocks, accepted, accepted.usedExercises);
+    const now = Date.now(), at = from?.startedAt;
     const a: ActiveWorkout = {
-      id: uid(),
+      id: take(from?.id),
       title: routine?.name ?? 'Workout',
       routineId: routine?.id ?? null,
-      startedAt: Date.now(),
+      startedAt: typeof at === 'number' && at <= now && at > now - 12 * 3600_000 ? at : now,
       exercises: plannedBlocks,
       timers: Object.fromEntries(blocks.map((b) => [b.id, { durationSec: b.restSec, endsAt: null, pausedRemainingSec: null }])),
     };

@@ -2,7 +2,7 @@ import {WorkoutClock} from './WorkoutClock';
 import { prepareActiveBlock, replaceExerciseBlock } from '../../domain/training';
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, Dumbbell, Heart, Pencil, Plus, Trash2, Sparkles, X } from 'lucide-react';
-import { useWatchHeart, useWatchLink } from '../../lib/watch';
+import { useWatchCatchingUp, useWatchHeart, useWatchLink } from '../../lib/watch';
 import type { ExerciseBlock, RestTimer, Workout } from '../../domain/types';
 import { countSets, pauseTimer, resetTimer, startTimer, workingVolume } from '../../domain/training';
 import { ConfirmSheet, Empty, Field, InfoButton, Notice, Sheet, toast } from '../../components/ui';
@@ -46,9 +46,12 @@ export function ActiveWorkoutScreen() {
 
   const letters = useMemo(() => supersetLetters(a?.exercises ?? []), [a?.exercises]);
   const link = useWatchLink(a?.id ?? null);
+  const signedIn = useDB((d) => d.signedIn), catchingUp = useWatchCatchingUp();
 
   if (saved) return <SaveAsRoutine workout={saved} folders={folders} />;
 
+  // Opened from "Workout started on your watch": the watch's workout arrives a moment after MFD has loaded.
+  if (!a && (!signedIn || catchingUp)) return <div className="screen" style={{ paddingTop: 40 }}><Empty icon={Dumbbell} title="Starting…" /></div>;
   if (!a) {
     return (
       <div className="screen" style={{ paddingTop: 40 }}>

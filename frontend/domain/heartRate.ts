@@ -119,3 +119,28 @@ export function seriesFromSamples(samples: unknown, durationSec: number, interva
   if (minutes.size < Math.max(2, Math.ceil(durationSec / 60) / 2)) return null;
   return heartSeries({ interval, bpm: sum.map((s, i) => (count[i] ? s / count[i]! : 0)) }, 'health');
 }
+
+/** Seconds of the workout that have heart rate, as drawn: readings plus the short pauses joined between them. */
+export const heartCoverageSec = (hr: HeartRateSeries, durationSec: number) =>
+  Math.min(Math.max(0, durationSec), filledPoints(hr).length * hr.interval);
+
+/** The watch's series with its silent stretches filled from Health Connect readings ([seconds from the start, bpm]),
+ *  e.g. while another app had the watch's sensor. Only steps without a watch reading change, so nothing the watch
+ *  measured is replaced. Null when Health Connect adds less than a minute. `addedSec`: the seconds it added. */
+export function fillFromSamples(hr: HeartRateSeries, samples: unknown, durationSec: number): { series: HeartRateSeries; addedSec: number } | null {
+  if (!Array.isArray(samples) || durationSec <= 0) return null;
+  const n = Math.min(MAX_POINTS, Math.max(hr.bpm.length, Math.floor(durationSec / hr.interval) + 1));
+  const sum = new Array<number>(n).fill(0), count = new Array<number>(n).fill(0);
+  for (const p of samples) {
+    if (!Array.isArray(p)) continue;
+    const [t, bpm] = p as unknown[];
+    if (typeof t !== 'number' || typeof bpm !== 'number' || t < 0 || t > durationSec || bpm < 30 || bpm > 250) continue;
+    const i = Math.min(n - 1, Math.floor(t / hr.interval));
+    sum[i] += bpm; count[i] += 1;
+  }
+  const bpm = Array.from({ length: n }, (_, i) => ((hr.bpm[i] ?? 0) > 0 ? hr.bpm[i]! : count[i] ? sum[i]! / count[i]! : 0));
+  const series = heartSeries({ interval: hr.interval, bpm }, hr.source);
+  if (!series) return null;
+  const addedSec = heartCoverageSec(series, durationSec) - heartCoverageSec(hr, durationSec);
+  return addedSec >= 60 ? { series, addedSec } : null;
+}

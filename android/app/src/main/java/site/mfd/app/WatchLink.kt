@@ -84,6 +84,23 @@ object WatchLink {
         prefs.edit { putString(QUEUE, kept.toString()) }
     }
 
+    /** How many watch commands wait for the page (MFD not running), for the workout notification. */
+    @Synchronized fun waiting(ctx: Context): Int =
+        try { JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(QUEUE, "[]")).length() } catch (e: Exception) { 0 }
+
+    /** The queued commands, oldest first, left in the queue (MainActivity.applyWatch removes the ones taken). */
+    @Synchronized fun peek(ctx: Context): JSONArray =
+        try { JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(QUEUE, "[]")) } catch (e: Exception) { JSONArray() }
+
+    /** Removes the commands the page took. */
+    @Synchronized fun remove(ctx: Context, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val list = peek(ctx); val kept = JSONArray()
+        for (i in 0 until list.length()) list.optJSONObject(i)?.let { if (it.optString("id") !in ids) kept.put(it) }
+        prefs.edit { if (kept.length() == 0) remove(QUEUE) else putString(QUEUE, kept.toString()) }
+    }
+
     /** Hands every queued command to the page, oldest first, and empties the queue. */
     @Synchronized fun drain(ctx: Context): JSONArray {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -106,9 +123,15 @@ class WatchListener : WearableListenerService() {
         if (event.path != Sync.COMMAND) return
         val command = Sync.command(event.data) ?: return
         WatchLink.enqueue(this, command)
-        // MFD open (even in the background): its page takes the command now. Not running: it waits in the queue;
-        // a workout started on the watch also gets a notification that opens MFD.
-        if (!MainActivity.sendToOpenPage(JSONObject().put("event", "watchPending")) && command.optString("type").startsWith("start"))
-            Notify.watchWorkout(this)
+        // MFD open (even in the background, which the workout notification keeps it during a workout): its page takes
+        // the command now; the phone stays awake a moment so it can, also locked in a pocket. Not running: it waits
+        // in the queue (the workout notification counts it); a workout started on the watch gets a notification
+        // that opens MFD.
+        if (MainActivity.pageRunning()) {
+            getSystemService(android.os.PowerManager::class.java).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "mfd:watch").acquire(15_000)
+            MainActivity.sendToOpenPage(JSONObject().put("event", "watchPending"))
+            MainActivity.applyWatch() // also when the browser has frozen the page out of sight
+        } else if (command.optString("type").startsWith("start")) Notify.watchWorkout(this)
+        else WorkoutService.refresh(this)
     }
 }

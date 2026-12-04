@@ -20,7 +20,9 @@ const stubs={'../adapters/engine':'export const engine=()=>null,client=()=>null'
   active:{id:'w1',title:'Push',routineId:'r1',startedAt:1700000000000,exercises:[{id:'b1',exerciseId:'bench',tracking:'weight_reps',restSec:90,supersetId:null,sets:[{id:'s1',type:'normal',weightKg:80,reps:8,timeSec:null,distanceKm:null,done:true},{id:'s2',type:'normal',weightKg:null,reps:null,timeSec:null,distanceKm:null,done:false,aiTarget:true,suggested:{weightKg:82.5,reps:8}}]},{id:'b2',exerciseId:'ohp',tracking:'weight_reps',restSec:60,supersetId:null,sets:[{id:'t1',type:'warmup',weightKg:null,reps:null,timeSec:null,distanceKm:null,done:false}]}],timers:{b1:{durationSec:90,endsAt:1700000090000,pausedRemainingSec:null}}}};
  const s=W.snapshot(db,lib,['c1','c2']);
  assert.deepEqual(s.applied,['c1','c2']);assert.deepEqual(s.units,{weight:'kg',defaultRestSec:120});
- assert.deepEqual(s.routines,[{id:'r1',name:'Push',folder:'Push/Pull',exercises:[{name:'Bench Press (Barbell)',sets:3},{name:'Shoulder Press (Dumbbell)',sets:1}]},{id:'r2',name:'Legs',folder:null,exercises:[]}]);
+ assert.deepEqual(s.routines.map(r=>({...r,exercises:r.exercises.map(({name,sets})=>({name,sets}))})),[{id:'r1',name:'Push',folder:'Push/Pull',exercises:[{name:'Bench Press (Barbell)',sets:3},{name:'Shoulder Press (Dumbbell)',sets:1}]},{id:'r2',name:'Legs',folder:null,exercises:[]}]);
+ // With what the watch needs to start a routine by itself (watch 2.0.5): the exercise, rest and each set's plan.
+ {const e=s.routines[0].exercises[0];assert.equal(e.id,'bench');assert.equal(e.plan.length,3);assert.ok('t' in e.plan[0]&&'p' in e.plan[0]);assert.equal(typeof e.restSec,'number');}
  const w=s.workout;assert.deepEqual([w.id,w.title,w.routineId,w.blocks.length],['w1','Push','r1',2]);
  assert.deepEqual([w.blocks[0].name,w.blocks[0].step,w.blocks[1].step],['Bench Press (Barbell)',2.5,1],'barbell 2.5 kg steps, dumbbell 1 kg');
  assert.deepEqual(w.blocks[0].sets[0],{id:'s1',type:'normal',done:true,ai:false,v:{weightKg:80,reps:8,timeSec:null,distanceKm:null},t:{weightKg:null,reps:null,timeSec:null,distanceKm:null},p:{weightKg:77.5,reps:8,timeSec:null,distanceKm:null}});

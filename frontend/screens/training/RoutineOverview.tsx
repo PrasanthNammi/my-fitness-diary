@@ -1,4 +1,4 @@
-import { distanceText, distanceUnitOf } from '../../lib/distanceUnits';
+import { blockDistanceUnit, distanceText } from '../../lib/distanceUnits';
 import { kmTo } from '../../domain/distance';
 import { exerciseThumbnail } from '../../catalogue/media';
 import { useEffect, useMemo, useState } from 'react';
@@ -21,7 +21,7 @@ function RoutineThumbnail({ exercise }: { exercise?: Exercise }) {
   return <span className="routine-thumbnail" aria-hidden="true">{src&&!failed?<img src={src} alt="" loading="lazy" decoding="async" width="52" height="52" onError={()=>setFailed(true)}/>:<Dumbbell size={24}/>}</span>;
 }
 function plannedSummary(b: ExerciseBlock): string {
-  const dist=distanceUnitOf(b.exerciseId,exercises.byId(b.exerciseId));
+  const dist=blockDistanceUnit(b,exercises.byId(b.exerciseId));
   const parts=[`${b.sets.length} ${b.sets.length===1?'set':'sets'}`];
   for(const field of trackingFields(b.tracking).filter(f=>f!=='weightKg')) {
     const values=b.sets.map(s=>s[field]).filter((v):v is number=>v!=null&&Number.isFinite(v));
@@ -42,7 +42,7 @@ export function RoutineOverview({ routineId }: { routineId: string }) {
   const trend=useMemo(()=>routineTrend(sessions),[sessions]);
   const latest=useMemo(()=>new Map(routine?.exercises.map(b=>[b.exerciseId,lastExerciseSession(b.exerciseId,history)])),[routine,history]);
   const date=(value:number)=>new Date(value).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
-  const summary=(b:ExerciseBlock,s:SetEntry)=>trackingFields(b.tracking).map(f=>s[f]==null?'–':f==='weightKg'?`${fmtNum(kgTo(s[f]!,unit),2)} ${weightHeading(b.tracking,unit)}`:f==='timeSec'?mss(s[f]!):f==='distanceKm'?distanceText(s[f]!,b.exerciseId):String(s[f])).join(' × ');
+  const summary=(b:ExerciseBlock,s:SetEntry)=>trackingFields(b.tracking).map(f=>s[f]==null?'–':f==='weightKg'?`${fmtNum(kgTo(s[f]!,unit),2)} ${weightHeading(b.tracking,unit)}`:f==='timeSec'?mss(s[f]!):f==='distanceKm'?distanceText(s[f]!,b.exerciseId,b.distanceUnit):String(s[f])).join(' × ');
   if(!routine)return <><TopBar title="Routine" back="/training"/><div className="screen"><Empty icon={Dumbbell} title="Routine not found"/></div></>;
   const last=sessions.at(-1);
   return <>

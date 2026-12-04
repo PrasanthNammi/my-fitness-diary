@@ -24,7 +24,9 @@ data class Today(
 )
 data class WatchFood(val ref: String, val from: String, val name: String, val amount: Double, val unit: String, val kcalPerUnit: Double, val proteinPerUnit: Double, val units: List<String>)
 
-data class Routine(val id: String, val name: String, val folder: String?, val exercises: List<Pair<String, Int>>)
+/** `plan`: the routine's exercises and sets (ids empty) when the phone sent them (2.0.5), so the watch can start it by
+ *  itself; empty otherwise (it then asks the phone and waits). */
+data class Routine(val id: String, val name: String, val folder: String?, val exercises: List<Pair<String, Int>>, val plan: List<Block> = emptyList())
 data class LibExercise(val id: String, val name: String, val muscle: String, val tracking: String, val last: Values? = null)
 data class Values(val weightKg: Double?, val reps: Int?, val timeSec: Int?, val distanceKm: Double?) {
     companion object { val EMPTY = Values(null, null, null, null) }
@@ -57,7 +59,14 @@ object Parse {
             weightUnit = units?.optString("weight")?.takeIf { it == "lb" } ?: "kg",
             defaultRestSec = units?.optInt("defaultRestSec", 90) ?: 90,
             routines = o.optJSONArray("routines").items { r ->
-                Routine(r.optString("id"), r.optString("name"), r.str("folder"), r.optJSONArray("exercises").items { e -> e.optString("name") to e.optInt("sets") })
+                val list = r.optJSONArray("exercises")
+                val plan = list.items { e ->
+                    if (e.str("id") == null) null
+                    else Block("", e.optString("id"), e.optString("name"), e.optString("tracking"), e.optInt("restSec"), null, e.optDouble("step", 1.0),
+                        e.optJSONArray("plan").items { x -> SetRow("", x.optString("type", "normal"), false, false, Values.EMPTY, values(x.optJSONObject("t")), x.optJSONObject("p")?.let { values(it) }) })
+                }
+                Routine(r.optString("id"), r.optString("name"), r.str("folder"), list.items { e -> e.optString("name") to e.optInt("sets") },
+                    plan.takeIf { it.size == (list?.length() ?: 0) } ?: emptyList())
             },
             workout = w?.let { x ->
                 Workout(

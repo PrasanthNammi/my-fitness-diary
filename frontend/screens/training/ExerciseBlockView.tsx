@@ -4,7 +4,6 @@ import {ExercisePage} from './ExercisePage';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Crown, ArrowDown, Disc3, Sparkles, ArrowUp, Check, Info, TriangleAlert, Link2, Link2Off, ListOrdered, NotebookPen, Plus, Repeat, Ruler, Timer, Trash2, X,
-  ArrowLeftRight,
 } from 'lucide-react';
 import type { ExerciseBlock, RestTimer, SetEntry, Workout } from '../../domain/types';
 import {
@@ -14,7 +13,8 @@ import { OverflowMenu, Sheet, type MenuAction } from '../../components/ui';
 import { exercises, newSet } from '../../data/repositories';
 import { fmtNum, kgTo, mss, parseDecimal, parseMss, roundWeight, toKg } from '../../lib/format';
 import { kmTo, toKmFrom, type DistanceUnit } from '../../domain/distance';
-import { setDistanceUnit, useDistanceUnit } from '../../lib/distanceUnits';
+import { blockDistanceUnit, defaultUnitOf } from '../../lib/distanceUnits';
+import { ColumnSheet, type Column } from './ColumnSheet';
 import { RestSheet, SetTypeSheet, TrackingSheet } from './SetSheets';
 import { recentBest, unusualSet } from '../../domain/unusual';
 import { PlateSheet } from './PlateSheet';
@@ -161,7 +161,8 @@ export function ExerciseBlockView(p: BlockProps) {
   const records=useMemo(()=>activeRecords(history,current),[history,current]);
   const ex = exercises.byId(block.exerciseId);
   const fields = trackingFields(block.tracking);
-  const dist = useDistanceUnit(block.exerciseId, ex);
+  const dist = blockDistanceUnit(block, ex);
+  const [column, setColumn] = useState<Column | null>(null);
   const head = (f: Field) => (f === 'distanceKm' ? dist : HEAD[f](weightUnit));
   const labels = useMemo(() => setLabels(block.sets), [block.sets]);
   const [typeFor, setTypeFor] = useState<string | null>(null);
@@ -265,12 +266,13 @@ export function ExerciseBlockView(p: BlockProps) {
 
       <div className={`sets${active ? ' active' : ' editor'}${colsClass}`} role="table" aria-label={`Sets for ${name}`}>
         <div className="set-row head" role="row">
-          <span role="columnheader">Set</span>
-          {active && <span role="columnheader">Previous</span>}
+          {/* Each heading opens one line on its column (the distance one also picks the unit). */}
+          <span role="columnheader"><button type="button" className="col-head" onClick={() => setColumn('set')}>Set</button></span>
+          {active && <span role="columnheader"><button type="button" className="col-head" onClick={() => setColumn('previous')}>Previous</button></span>}
           {fields.map((f) => (
-            <span role="columnheader" key={f}>{f==='weightKg'?weightHeading(block.tracking,weightUnit):f==='distanceKm'?<button type="button" className="unit-switch" aria-label={`Distance in ${dist==='m'?'metres':'kilometres'}. Show in ${dist==='m'?'kilometres':'metres'}`} onClick={()=>setDistanceUnit(block.exerciseId,ex,dist==='m'?'km':'m')}>{dist}<ArrowLeftRight aria-hidden="true"/></button>:HEAD[f](weightUnit)}</span>
+            <span role="columnheader" key={f}><button type="button" className="col-head" aria-label={f === 'distanceKm' ? `Distance in ${dist}. Change unit` : undefined} onClick={() => setColumn(f)}>{f==='weightKg'?weightHeading(block.tracking,weightUnit):head(f)}</button></span>
           ))}
-          <span role="columnheader">{active ? <Check size={14} aria-label="Done" /> : <span className="sr-only">Remove</span>}</span>
+          <span role="columnheader">{active ? <button type="button" className="col-head" aria-label="Done" onClick={() => setColumn('done')}><Check size={14} aria-hidden="true" /></button> : <span className="sr-only">Remove</span>}</span>
           {active && <span className="sr-only" role="columnheader">Delete</span>}
         </div>
         {block.sets.map((s, i) => {
@@ -390,6 +392,8 @@ export function ExerciseBlockView(p: BlockProps) {
         onPause={() => p.onTimer?.('pause')}
         onReset={() => p.onTimer?.('reset')}
       />
+      <ColumnSheet column={column} tracking={block.tracking} onClose={() => setColumn(null)} unit={block.distanceUnit} defaultUnit={defaultUnitOf(block.exerciseId, ex)}
+        onUnit={(u) => p.onChange({ ...block, distanceUnit: u })} />
       <TrackingSheet open={trackOpen} onClose={() => setTrackOpen(false)} value={block.tracking} onChange={(m) => p.onChange({ ...block, tracking: m })} />
       {loadable && <PlateSheet key={plateKey} open={platesOpen} onClose={() => setPlatesOpen(false)} weightKg={plateKg ?? (plateSet ? plateSet.weightKg ?? plateSet.suggested?.weightKg ?? null : null)} />}
       {detailOpen&&ex&&<ExercisePage exercise={ex} onClose={()=>setDetailOpen(false)}/>}

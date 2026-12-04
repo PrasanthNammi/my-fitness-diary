@@ -142,6 +142,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         web = WebView(this)
+        // The page's own process stays as important as MFD itself when out of sight (by default Android marks it
+        // unimportant and freezes it): during a workout, WorkoutService keeps MFD running, and the page with it.
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         web.setBackgroundColor(ContextCompat.getColor(this, R.color.mfd_bg))
         // The WebView ignores its own padding, so it sits in a container that is padded instead.
         val root = FrameLayout(this).apply { setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.mfd_bg)); addView(web) }
@@ -389,7 +392,8 @@ class MainActivity : ComponentActivity() {
                 val asked = try { WatchLink.open(this@MainActivity) } catch (e: Exception) { 0 }
                 answer(JSONObject().put("asked", asked))
             }
-            "watchDrain" -> answer(JSONObject().put("commands", WatchLink.drain(applicationContext)))
+            "watchDrain" -> { answer(JSONObject().put("commands", WatchLink.drain(applicationContext))); WorkoutService.refresh(applicationContext) }
+            "workout" -> WorkoutNote.update(applicationContext, m)
             "save" -> {
                 val name = m.optString("name").takeIf { SAVE_NAME.matches(it) } ?: return
                 val bytes = if (m.has("base64")) try { android.util.Base64.decode(m.optString("base64"), android.util.Base64.DEFAULT) } catch (e: IllegalArgumentException) { return }
@@ -483,7 +487,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); web.onResume(); onScreen = this }
     override fun onPause() {
         onScreen = null
-        web.onPause()
+        // During a workout the page isn't paused, so it keeps taking watch sets (see applyWatch); otherwise as before.
+        if (!WorkoutService.isRunning()) web.onPause()
         CookieManager.getInstance().flush() // the rest buttons use the session cookie even if MFD is closed
         super.onPause()
     }
@@ -531,6 +536,27 @@ class MainActivity : ComponentActivity() {
         private var onScreen: MainActivity? = null
         /** The open MFD window, on screen or in the background (its page still runs). */
         private var alive: MainActivity? = null
+
+        /**
+         * Hands the watch commands waiting in the queue straight into the page (frontend/lib/watch.ts, mfdWatchApply).
+         * Out of sight the browser freezes the page after about a minute, so it can't take them itself (no messages,
+         * no timers), but a script run this way still runs: the sets are in the workout on this phone at once.
+         */
+        fun applyWatch() {
+            val a = alive ?: return
+            a.runOnUiThread {
+                val commands = WatchLink.peek(a.applicationContext)
+                if (commands.length() == 0) return@runOnUiThread
+                a.web.evaluateJavascript("window.mfdWatchApply ? JSON.stringify(window.mfdWatchApply($commands)) : null") { r ->
+                    val ids = try { org.json.JSONArray(org.json.JSONTokener(r).nextValue() as? String ?: return@evaluateJavascript) } catch (e: Exception) { return@evaluateJavascript }
+                    WatchLink.remove(a.applicationContext, (0 until ids.length()).map { ids.optString(it) }.toSet())
+                    WorkoutService.refresh(a.applicationContext)
+                }
+            }
+        }
+
+        /** MFD's page is running (on screen or in the background). */
+        fun pageRunning() = alive?.page != null
 
         /** To the page while MFD is open at all (also in the background); false when it isn't running. */
         fun sendToOpenPage(event: JSONObject): Boolean {

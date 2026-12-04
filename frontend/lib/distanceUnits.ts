@@ -1,36 +1,22 @@
-// The person's m / km choice per exercise (only the ones they switched), kept on this device. The default comes from
-// the exercise name (domain/distance.ts).
-import { useSyncExternalStore } from 'react';
+// Which distance unit an exercise shows in: the one chosen for it in that workout or routine (ExerciseBlock.distanceUnit,
+// from its column heading), else the default for its name (domain/distance.ts). Charts and records use the default.
 import { defaultDistanceUnit, fmtDistance, type DistanceUnit } from '../domain/distance';
 import { exercises } from '../data/repositories';
 
-const KEY = 'mfd.distanceUnits';
-let cache: Record<string, DistanceUnit> | null = null;
-const listeners = new Set<() => void>();
-const read = (): Record<string, DistanceUnit> => {
-  if (cache) return cache;
-  try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); cache = v && typeof v === 'object' ? v : {}; } catch { cache = {}; }
-  return cache!;
+type Ex = { name?: string | null; tracking?: string | null } | null | undefined;
+
+/** The default for an exercise: metres for short-distance ones (lunges, carries, sleds…), km otherwise. */
+export const defaultUnitOf = (exerciseId: string | null | undefined, ex?: Ex): DistanceUnit => {
+  const e = ex ?? (exerciseId ? exercises.byId(exerciseId) : null);
+  return defaultDistanceUnit(e?.name, e?.tracking);
 };
 
-type Ex = { name?: string | null; tracking?: string | null } | null | undefined;
-export const distanceUnitOf = (exerciseId: string | null | undefined, ex: Ex): DistanceUnit =>
-  (exerciseId && read()[exerciseId]) || defaultDistanceUnit(ex?.name, ex?.tracking);
+/** The unit for an exercise in a workout or routine. */
+export const blockDistanceUnit = (b: { exerciseId: string; distanceUnit?: DistanceUnit }, ex?: Ex): DistanceUnit =>
+  b.distanceUnit ?? defaultUnitOf(b.exerciseId, ex);
 
-export function setDistanceUnit(exerciseId: string, ex: Ex, u: DistanceUnit) {
-  const next = { ...read() };
-  if (u === defaultDistanceUnit(ex?.name, ex?.tracking)) delete next[exerciseId]; else next[exerciseId] = u;
-  cache = next;
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* still switched for this visit */ }
-  listeners.forEach((l) => l());
-}
+/** "40 m" / "5.2 km" / "100 ft": `unit` when the workout or routine chose one, else the exercise's default. */
+export const distanceText = (km: number, exerciseId: string | null | undefined, unit?: DistanceUnit) => fmtDistance(km, unit ?? defaultUnitOf(exerciseId));
 
-const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
-/** Re-renders when any choice changes. */
-export function useDistanceUnit(exerciseId: string | null | undefined, ex: Ex): DistanceUnit {
-  return useSyncExternalStore(subscribe, () => distanceUnitOf(exerciseId, ex));
-}
-
-/** "40 m" / "5.2 km" for a distance of this exercise (name looked up for the default). */
-export const distanceText = (km: number, exerciseId: string | null | undefined) =>
-  fmtDistance(km, distanceUnitOf(exerciseId, exerciseId ? exercises.byId(exerciseId) : null));
+/** Choices kept on this phone by the version of 2 Dec 2026 (one per exercise for every workout): no longer used. */
+export function forgetOldDistanceUnits() { try { localStorage.removeItem('mfd.distanceUnits'); } catch { /* nothing kept */ } }

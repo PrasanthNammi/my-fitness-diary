@@ -98,6 +98,8 @@ export interface ExerciseBlock {
   note: string;
   supersetId: string | null;
   sets: SetEntry[];
+  /** The distance unit chosen for this exercise in this workout or routine; none: the default for its name. */
+  distanceUnit?: import('./distance').DistanceUnit;
 }
 
 export interface Folder {
@@ -152,6 +154,8 @@ export interface Workout {
   addedBy?: AddedBy;
   /** Heart rate during the workout (from the MFD watch app or Health Connect). */
   heartRate?: HeartRateSeries;
+  /** Seconds of `heartRate` that came from Health Connect, filling stretches the watch missed. */
+  heartRateFilledSec?: number;
   /** A run, walk or ride added from Health Connect: distance, pace, calories… (domain/cardio.ts). */
   cardio?: import('./cardio').CardioDetails;
 }

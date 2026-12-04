@@ -135,6 +135,13 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Rest timer between sets: a live countdown that ends on the second" />
         </service>
         <receiver android:name=".RestAlarmReceiver" android:exported="false" />
+        <!-- "Workout in progress" (2.3): only while a workout runs; keeps MFD running so watch sets arrive at once. -->
+        <service
+            android:name=".WorkoutService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Workout in progress: the running workout's time and next set, and sets from the watch app applied as they arrive" />
+        </service>
         <service
             android:name=".PushService"
             android:exported="false">
