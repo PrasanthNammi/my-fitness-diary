@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MoreVert
@@ -160,7 +161,11 @@ fun ExerciseScreen(
                     if (s.done) Icon(Icons.Filled.Check, "Logged", tint = C.success, modifier = Modifier.size(14.dp))
                     Text(" Set ${si + 1}/${b.sets.size} · ${k.label}", color = k.color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = { view = si + 1 }, enabled = si < b.sets.lastIndex, modifier = Modifier.requiredSize(30.dp)) { Icon(Icons.Filled.KeyboardArrowRight, "Next set") }
+                // On the last set › becomes + : a new set (planned like the one before), shown at once.
+                if (si < b.sets.lastIndex) IconButton(onClick = { view = si + 1 }, modifier = Modifier.requiredSize(30.dp)) { Icon(Icons.Filled.KeyboardArrowRight, "Next set") }
+                else IconButton(onClick = { onSend("addSet", mapOf("block" to b.id, "newSet" to newId())); view = si + 1 }, modifier = Modifier.requiredSize(30.dp)) {
+                    Icon(Icons.Filled.Add, "Add set", tint = C.accent)
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (f in fields) {
