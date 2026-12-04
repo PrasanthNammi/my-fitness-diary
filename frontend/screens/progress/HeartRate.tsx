@@ -3,7 +3,7 @@ import { ChevronRight, ClipboardList, Heart, Watch } from 'lucide-react';
 import { getDB, useDB } from '../../data/store';
 import { exerciseName, exercises, workouts as workoutRepo } from '../../data/repositories';
 import type { HeartRateSeries, Workout } from '../../domain/types';
-import { HR_ZONES, estimateKcal, exerciseSections, filledPoints, heartBetween, heartMin, maxHeartRate, seriesFromSamples, zoneIndex, zoneSeconds } from '../../domain/heartRate';
+import { HR_ZONES, estimateKcal, exerciseSections, fillFromSamples, filledPoints, heartBetween, heartCoverageSec, heartMin, maxHeartRate, seriesFromSamples, zoneIndex, zoneSeconds } from '../../domain/heartRate';
 import { readWorkoutHeart } from '../../lib/health';
 import { duration, fmtInt, longDate, toISODate } from '../../lib/format';
 import { navigate } from '../../lib/router';
@@ -20,8 +20,12 @@ function usePerson(w: Workout | undefined) {
   return { max: maxHeartRate(profile?.age), age: profile?.age ?? null, sex: profile?.sex ?? null, kg };
 }
 
-export function SourceLine({ source, app }: { source: HeartRateSeries['source']; app?: string }) {
-  return <p className="hr-source"><Watch aria-hidden="true" />From {source === 'watch' ? 'Galaxy Watch' : app ? `${app} via Health Connect` : 'Health Connect'}</p>;
+/** Where the readings came from and, when they don't cover the whole workout, how many minutes they do. */
+export function SourceLine({ source, app, w }: { source: HeartRateSeries['source']; app?: string; w?: Workout }) {
+  const from = source === 'watch' ? (w?.heartRateFilledSec ? 'Galaxy Watch + Health Connect' : 'Galaxy Watch') : app ? `${app} via Health Connect` : 'Health Connect';
+  const total = w ? (w.endedAt - w.startedAt) / 1000 : 0, covered = w?.heartRate ? heartCoverageSec(w.heartRate, total) : total;
+  const part = total >= 120 && covered < total - 60 ? ` · ${Math.round(covered / 60)} of ${Math.round(total / 60)} min` : '';
+  return <p className="hr-source"><Watch aria-hidden="true" />From {from}<span className="tnum">{part}</span></p>;
 }
 
 /** Zone 5 at the top: each zone's colour, name, bpm range, a bar of its share, minutes and percent. */
@@ -47,17 +51,27 @@ export function ZoneRows({ seconds, max }: { seconds: number[]; max: number }) {
 }
 
 const tried = new Set<string>();
-/** A workout saved without heart rate: once per visit, readings from Health Connect (e.g. a Samsung Health workout
- *  on the watch) are attached when they are dense enough to draw. Nothing already there is replaced. */
+/** Once per visit, readings from Health Connect (e.g. a Samsung Health or Hevy workout on the watch) are added to a
+ *  workout: the whole series when it has none (when dense enough to draw), else only the stretches the MFD watch
+ *  missed (e.g. while another app had its sensor). Nothing already there is replaced. */
 export function useHeartFromHealth(w: Workout | undefined) {
   useEffect(() => {
-    if (!w || w.heartRate || tried.has(w.id)) return;
-    tried.add(w.id);
+    if (!w || tried.has(w.id)) return;
     const durationSec = (w.endedAt - w.startedAt) / 1000;
+    // A full series, or one already filled: nothing to add.
+    if (w.heartRate && (w.heartRateFilledSec || heartCoverageSec(w.heartRate, durationSec) >= durationSec - 60)) return;
+    tried.add(w.id);
     void readWorkoutHeart(w.startedAt, w.endedAt).then((r) => {
-      const hr = r && seriesFromSamples(r.samples, durationSec);
-      const now = hr && getDB().workouts.find((x) => x.id === w.id);
-      if (hr && (!now || !now.heartRate)) workoutRepo.updateWorkout({ ...(now ?? w), heartRate: hr });
+      const now = getDB().workouts.find((x) => x.id === w.id) ?? w;
+      if (!r) return;
+      if (!now.heartRate) {
+        const hr = seriesFromSamples(r.samples, durationSec);
+        if (hr) workoutRepo.updateWorkout({ ...now, heartRate: hr });
+        return;
+      }
+      if (now.heartRateFilledSec) return;
+      const filled = fillFromSamples(now.heartRate, r.samples, durationSec);
+      if (filled) workoutRepo.updateWorkout({ ...now, heartRate: filled.series, heartRateFilledSec: filled.addedSec });
     });
   }, [w?.id, !!w?.heartRate]);
 }
@@ -78,7 +92,7 @@ export function HeartRateCard({ w }: { w: Workout }) {
         <div><div className="k">Calories</div><div className="v">{kcal === null ? '–' : fmtInt(kcal)} <small>{w.cardio?.kcal != null ? 'kcal' : 'kcal est.'}</small></div></div>
       </div>
       <Curve hr={hr} w={w} mini />
-      <SourceLine source={hr.source} app={w.cardio?.app} />
+      <SourceLine source={hr.source} app={w.cardio?.app} w={w} />
     </button>
   );
 }
@@ -197,7 +211,7 @@ export function HeartRatePage({ id }: { id: string }) {
             ))}
           </div>
         )}
-        <SourceLine source={hr.source} />
+        <SourceLine source={hr.source} w={w} />
         <p className="small muted" style={{ margin: '4px 0 0' }}>Zones use an estimated maximum of {who.max} bpm (220 − age). Calories are an estimate from heart rate, weight and age.</p>
       </div>
     </>
