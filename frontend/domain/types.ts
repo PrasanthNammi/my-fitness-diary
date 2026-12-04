@@ -98,6 +98,8 @@ export interface ExerciseBlock {
   note: string;
   supersetId: string | null;
   sets: SetEntry[];
+  /** The weight unit chosen for this exercise in this workout or routine; none: the person's setting. */
+  weightUnit?: 'kg' | 'lb';
   /** The distance unit chosen for this exercise in this workout or routine; none: the default for its name. */
   distanceUnit?: import('./distance').DistanceUnit;
 }

@@ -156,7 +156,9 @@ export interface BlockProps {
 }
 
 export function ExerciseBlockView(p: BlockProps) {
-  const { block, mode, weightUnit } = p;
+  const { block, mode } = p;
+  // This exercise's own unit in this workout or routine, else the person's setting.
+  const weightUnit = block.weightUnit ?? p.weightUnit;
   const history=useDB(d=>d.workouts),current=useDB(d=>d.active);
   const records=useMemo(()=>activeRecords(history,current),[history,current]);
   const ex = exercises.byId(block.exerciseId);
@@ -393,7 +395,8 @@ export function ExerciseBlockView(p: BlockProps) {
         onReset={() => p.onTimer?.('reset')}
       />
       <ColumnSheet column={column} tracking={block.tracking} onClose={() => setColumn(null)} unit={block.distanceUnit} defaultUnit={defaultUnitOf(block.exerciseId, ex)}
-        onUnit={(u) => p.onChange({ ...block, distanceUnit: u })} />
+        onUnit={(u) => p.onChange({ ...block, distanceUnit: u })}
+        weight={block.weightUnit} defaultWeight={p.weightUnit} onWeight={(u) => p.onChange({ ...block, weightUnit: u })} />
       <TrackingSheet open={trackOpen} onClose={() => setTrackOpen(false)} value={block.tracking} onChange={(m) => p.onChange({ ...block, tracking: m })} />
       {loadable && <PlateSheet key={plateKey} open={platesOpen} onClose={() => setPlatesOpen(false)} weightKg={plateKg ?? (plateSet ? plateSet.weightKg ?? plateSet.suggested?.weightKg ?? null : null)} />}
       {detailOpen&&ex&&<ExercisePage exercise={ex} onClose={()=>setDetailOpen(false)}/>}
