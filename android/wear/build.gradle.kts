@@ -19,8 +19,8 @@ android {
         applicationId = "site.mfd.app"
         minSdk = 30 // Wear OS 3+ (Galaxy Watch 4 and newer)
         targetSdk = 36
-        versionCode = 4
-        versionName = "2.0.4"
+        versionCode = 5
+        versionName = "2.0.5"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         // Test builds (-PmfdTest=true): "MFD Test" (site.mfd.app.test), the partner of the phone's MFD Test app
         // (-PmfdTestSite=...), installed beside the real one; the two talk only to each other.

@@ -40,7 +40,9 @@ const timerFor = (a: ActiveWorkout, b: ExerciseBlock) => a.timers[b.id] ?? { dur
 /** Applies `c` to `a`. Returns whether anything changed. */
 export function applyWorkoutCommand(a: ActiveWorkout, c: WatchCommand, ctx: WatchCtx): boolean {
   if (c.workoutId !== a.id) return false;
-  const b = a.exercises.find((x) => x.id === str(c.block));
+  // The exercise by its id, else by its set's: an exercise the watch added names itself (until the phone's next
+  // snapshot) and the phone renames it by position when it saves; set ids are kept.
+  const b = a.exercises.find((x) => x.id === str(c.block)) ?? (str(c.set) ? a.exercises.find((x) => x.sets.some((y) => y.id === str(c.set))) : undefined);
   const s = b?.sets.find((x) => x.id === str(c.set));
   switch (c.type) {
     case 'logSet': {

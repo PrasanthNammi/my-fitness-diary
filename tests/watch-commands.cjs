@@ -63,6 +63,9 @@ assert.ok(ok(a,C('superset',{block:'b1'})));assert.ok(a.exercises[1].supersetId&
 assert.ok(ok(a,C('removeExercise',{block:'b2'})));assert.ok(!a.exercises.some(x=>x.id==='b2'));assert.equal(a.timers.b2,undefined);
 // Another workout, unknown command, missing ids: nothing changes.
 const before=JSON.stringify(a);
-for(const c of [{...C('logSet',{block:'b1',set:'s3'}),workoutId:'other'},C('explode',{block:'b1'}),C('logSet',{block:'nope',set:'s1'}),C('setType',{block:'b1',set:'nope',setType:'drop'}),C('moveExercise',{block:'b1',dir:5})])assert.ok(!ok(a,c),c.type);
+for(const c of [{...C('logSet',{block:'b1',set:'s3'}),workoutId:'other'},C('explode',{block:'b1'}),C('logSet',{block:'nope',set:'nope'}),C('setType',{block:'b1',set:'nope',setType:'drop'}),C('moveExercise',{block:'b1',dir:5})])assert.ok(!ok(a,c),c.type);
 assert.equal(JSON.stringify(a),before);
+// An exercise id the phone has renamed since (the watch named it; the phone names a workout's exercises by position):
+// the set's own id still finds it.
+{const w=fresh();assert.ok(ok(w,C('logSet',{block:'watch-named',set:'s2',values:{weightKg:82.5}})));assert.equal(w.exercises[0].sets[1].done,true);}
 console.log('PASS watch commands: log (typed, faded or previous values; rest timer), edit, unlog, set types, add/remove sets, rest ±15 s and skip, add/move/remove exercises and supersets; invalid or foreign commands change nothing');

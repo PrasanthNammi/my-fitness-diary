@@ -44,12 +44,25 @@ fun afterLog(nav: androidx.navigation.NavHostController, w: Workout, b: Block) {
 /** Adds a picked exercise (3 sets; into a superset when chosen from one) and opens it. */
 fun addExercise(nav: androidx.navigation.NavHostController, e: LibExercise, into: String?, send: (String, Map<String, Any?>) -> Unit) {
     val w = Optimistic.view(WatchStore.snapshot.value, WatchStore.outbox).workout ?: return
-    val id = newId()
+    // Named as the phone names a workout's exercises (workout id : position), so commands for it match there too.
+    val at = into?.let { i -> w.blocks.indexOfFirst { it.id == i } + 1 }?.takeIf { it > 0 } ?: w.blocks.size
+    val id = "${w.id}:$at"
     send("addExercise", mapOf("workoutId" to w.id, "exercise" to e.id, "name" to e.name, "tracking" to e.tracking, "newBlock" to id,
         "newSets" to org.json.JSONArray(List(3) { newId() }), "sets" to 3, "restSec" to (WatchStore.snapshot.value?.defaultRestSec ?: 90),
         "step" to if (Regex("barbell|smith|machine|cable|ez", RegexOption.IGNORE_CASE).containsMatchIn(e.name)) 2.5 else 1.0, "supersetWith" to into,
         "last" to e.last?.let { v -> org.json.JSONObject().put("weightKg", v.weightKg).put("reps", v.reps).put("timeSec", v.timeSec).put("distanceKm", v.distanceKm) }))
     nav.navigate("exercise/$id") { popUpTo("overview") }
+}
+
+/** A start from the watch (2.0.5): its own workout id, start time and exercise and set ids, so it begins at once
+ *  (Optimistic.started) and the phone takes the same workout over; a routine without details just asks the phone. */
+fun startFields(r: Routine?): Map<String, Any?> {
+    if (r != null && r.plan.isEmpty()) return mapOf("routine" to r.id)
+    // Exercises named as the phone names them (workout id : position); sets with their own ids, which the phone keeps.
+    val wid = newId()
+    val blocks = r?.plan.orEmpty().mapIndexed { i, b -> "$wid:$i" to b.sets.map { newId() } }
+    return mapOf("routine" to r?.id, "title" to (r?.name ?: "Workout"), "newWorkout" to wid, "startedAt" to System.currentTimeMillis(),
+        "newBlocks" to org.json.JSONArray(blocks.map { it.first }), "newSets" to org.json.JSONArray(blocks.map { org.json.JSONArray(it.second) }))
 }
 
 /** MFD on the Galaxy Watch. Screens follow the Lovable /watch design; data comes from the phone (WatchStore). */
@@ -139,7 +152,10 @@ class WatchActivity : ComponentActivity() {
             session(workoutId)
             val route = nav.currentDestination?.route
             if (workoutId != null && route != "overview" && route?.startsWith("exercise") != true) nav.navigate("overview") { popUpTo("home") }
-            if (workoutId == null && (route == "overview" || route?.startsWith("exercise") == true)) nav.popBackStack("home", false)
+            // Ended anywhere (here, on the phone, by an assistant): every workout page goes back home, not only the
+            // overview (on the rest page it used to stay, empty).
+            val inWorkout = route != null && listOf("overview", "exercise/", "rest/", "actions/", "add/", "muscle/", "finish", "discard", "remove/", "settype/").any { route.startsWith(it) }
+            if (workoutId == null && inWorkout) nav.popBackStack("home", false)
         }
 
         val routineToOpen = openRoutine.value
@@ -165,7 +181,7 @@ class WatchActivity : ComponentActivity() {
             AppScaffold(timeText = { TimeText() }) {
                 SwipeDismissableNavHost(navController = nav, startDestination = "home") {
                     composable("home") {
-                        HomeScreen(snapshot, view, nearby, units, onWorkout = { nav.navigate("overview") }, onStartEmpty = { send("startEmpty") }, onRoutines = { nav.navigate("routines") }, onQuick = { nav.navigate(it) })
+                        HomeScreen(snapshot, view, nearby, units, onWorkout = { nav.navigate("overview") }, onStartEmpty = { send("startEmpty", startFields(null)) }, onRoutines = { nav.navigate("routines") }, onQuick = { nav.navigate(it) })
                     }
                     composable("weigh") { WeighScreen(view.today, units) { kg -> send("weighIn", mapOf("kg" to Math.round(kg * 100) / 100.0)); nav.popBackStack() } }
                     composable("water") { WaterScreen(view.today) { ml -> send("water", mapOf("ml" to ml)) } }
@@ -176,10 +192,10 @@ class WatchActivity : ComponentActivity() {
                         }
                     }
                     composable("checkin") { CheckinScreen(view.today) { e, s -> send("checkin", mapOf("energy" to e, "soreness" to s)); nav.popBackStack() } }
-                    composable("routines") { snapshot?.let { s -> RoutinesScreen(s, onRoutine = { nav.navigate("routine/${it.id}") }, onStartEmpty = { send("startEmpty") }) } }
+                    composable("routines") { snapshot?.let { s -> RoutinesScreen(s, onRoutine = { nav.navigate("routine/${it.id}") }, onStartEmpty = { send("startEmpty", startFields(null)) }) } }
                     composable("routine/{id}") { entry ->
                         val r = snapshot?.routines?.firstOrNull { it.id == entry.arguments?.getString("id") }
-                        if (r != null) RoutineScreen(r, startDisabled = view.workout != null || view.starting != null) { send("startRoutine", mapOf("routine" to r.id)) }
+                        if (r != null) RoutineScreen(r, startDisabled = view.workout != null || view.starting != null) { send("startRoutine", startFields(r)) }
                     }
                     composable("overview") { view.workout?.let { w -> OverviewScreen(w, onExercise = { b -> nav.navigate("exercise/${b.id}") }, onAdd = { nav.navigate("add/-") }, onFinish = { nav.navigate("finish") }, onRest = { nav.navigate("rest/$it") }) } }
                     composable("add/{into}") { entry ->

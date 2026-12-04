@@ -1,7 +1,7 @@
 // The MFD Galaxy Watch app (Android app 2.0+). The phone app relays (android/.../WatchLink.kt): this page publishes a
 // small snapshot for the watch whenever the diary changes (routines, the running workout, settings), and takes the
 // watch's commands from the phone app's queue, applying each one once. Protocol: android/shared/.../Sync.kt.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getDB, subscribe, type DB } from '../data/store';
 import { body, diary, exercises, workouts } from '../data/repositories';
 import type { Exercise, Food, PortionUnit, SetEntry, SetType, TrackingMode } from '../domain/types';
@@ -31,6 +31,9 @@ export const SYNC_VERSION = 1;
 const MAX_ROUTINES = 100, MAX_BYTES = 80_000, RECENT = 30, PER_MUSCLE = 25, APPLIED = 60, RECENT_FOODS = 15, FAVOURITES = 10;
 
 type Values = { weightKg?: number | null; reps?: number | null; timeSec?: number | null; distanceKm?: number | null };
+/** A routine's exercise for the watch: name and set count; and (unless the snapshot is too big) what the watch needs to
+ *  start it by itself: the exercise, its rest, and each set's type, planned values (`t`) and last time's (`p`). */
+type RoutineExercise = { name: string; sets: number; id?: string; tracking?: TrackingMode; restSec?: number; step?: number; plan?: { type: SetType; t: Values; p: Values | null }[] };
 /** `last`: the first working set of its latest session, so an exercise added on the watch starts pre-filled. */
 type WatchExercise = { id: string; name: string; muscle: string; tracking: TrackingMode; last: Values | null };
 export type Snapshot = {
@@ -38,7 +41,7 @@ export type Snapshot = {
   /** Ids of watch commands the phone has applied (the watch stops re-showing them as pending). */
   applied: string[];
   units: { weight: 'kg' | 'lb'; defaultRestSec: number };
-  routines: { id: string; name: string; folder: string | null; exercises: { name: string; sets: number }[] }[];
+  routines: { id: string; name: string; folder: string | null; exercises: RoutineExercise[] }[];
   workout: null | {
     id: string; title: string; startedAt: number; routineId: string | null;
     blocks: {
@@ -110,7 +113,11 @@ export function snapshot(d: DB, lib: Library, applied: string[] = []): Snapshot 
     units: { weight: d.settings.weightUnit, defaultRestSec: d.settings.defaultRestSec },
     routines: d.routines.slice(0, MAX_ROUTINES).map((r) => ({
       id: r.id, name: r.name, folder: r.folderId ? folders.get(r.folderId) ?? null : null,
-      exercises: r.exercises.map((b) => ({ name: name(b.exerciseId), sets: b.sets.length })),
+      // With what the watch needs to start the routine by itself (watch 2.0.5): planned values and last time's.
+      exercises: r.exercises.map((b) => ({
+        name: name(b.exerciseId), sets: b.sets.length, id: b.exerciseId, tracking: b.tracking, restSec: b.restSec ?? d.settings.defaultRestSec, step: weightStep(lib.byId(b.exerciseId)),
+        plan: b.sets.map((x, i) => ({ type: x.type, t: fields(x), p: (() => { const prev = findPrevious(d.workouts, b.exerciseId, x.type, ordinalWithinType(b.sets, i)); return prev ? fields(prev) : null; })() })),
+      })),
     })),
     workout: a ? {
       id: a.id, title: a.title, startedAt: a.startedAt, routineId: a.routineId,
@@ -154,6 +161,8 @@ export function snapshot(d: DB, lib: Library, applied: string[] = []): Snapshot 
   for (const f of (d.settings.favouriteFoods ?? []).slice(0, FAVOURITES)) if (!seenFoods.has(f.id)) { seenFoods.add(f.id); s.foods.push(food(f, f.id, 'favourite', f.refAmount, f.refUnit)); }
   // Very large libraries: drop the extras before going over the limit (the running workout always fits).
   if (JSON.stringify(s).length > MAX_BYTES) s.library.muscles = {};
+  // Then the routines' details (the watch then starts them by asking the phone, as before 2.0.5).
+  if (JSON.stringify(s).length > MAX_BYTES) s.routines = s.routines.map((r) => ({ ...r, exercises: r.exercises.map(({ name, sets }) => ({ name, sets })) }));
   if (JSON.stringify(s).length > MAX_BYTES) s.routines = s.routines.map((r) => ({ ...r, exercises: [] }));
   return s;
 }
@@ -196,7 +205,9 @@ function handle(c: WatchCommand) {
     else {
       const routine = c.type === 'startRoutine' ? d.routines.find((r) => r.id === c.routine) : null;
       if (c.type === 'startRoutine' && !routine) return;
-      workouts.start(routine ?? null);
+      // The watch began it at once with its own ids (watch 2.0.5): the same workout here, so its sets fit.
+      const x = c as Record<string, unknown>, strs = (v: unknown) => (Array.isArray(v) ? v.map((i) => (typeof i === 'string' ? i : '')) : []);
+      workouts.start(routine ?? null, { id: x.newWorkout as string, startedAt: x.startedAt as number, blockIds: strs(x.newBlocks), setIds: Array.isArray(x.newSets) ? x.newSets.map(strs) : [] });
       toast('Workout started on your watch');
     }
   } else if (c.type === 'finish' && d.active?.id === c.workoutId) {
@@ -214,6 +225,16 @@ function handle(c: WatchCommand) {
   }
 }
 
+// Until the watch's waiting commands have been taken once after MFD opens, a workout started on the watch may not be
+// here yet: the workout screen waits for it (useWatchCatchingUp) instead of saying there is none.
+let caughtUp = false;
+const caughtUpListeners = new Set<() => void>();
+const markCaughtUp = () => { if (caughtUp) return; caughtUp = true; caughtUpListeners.forEach((l) => l()); };
+/** True while MFD (Android app 2.0+) hasn't yet taken the watch's waiting commands since it opened. */
+export function useWatchCatchingUp(): boolean {
+  return useSyncExternalStore((l) => { caughtUpListeners.add(l); return () => caughtUpListeners.delete(l); }, () => watchSupported() && !caughtUp);
+}
+
 let last = '', timer: ReturnType<typeof setTimeout> | undefined;
 /** Starts publishing to the watch and taking its commands (Android app 2.0+ only). Returns the stop function. */
 export function installWatchSync() {
@@ -226,10 +247,13 @@ export function installWatchSync() {
   // as waiting (in the background, where timers may be slowed, too).
   const publish = (now = false) => { clearTimeout(timer); if (now) send(); else timer = setTimeout(send, 500); };
   // Taking commands empties the phone app's queue, so only into a fully loaded diary (else they wait there).
+  let draining = false;
   const drain = () => {
     const s = engine()?.peek();
-    if (!s?.ready || s.starting || s.reconciling) return;
-    void ask<{ commands?: unknown[] }>('watchDrain', {}, 10_000).then((r) => { if (applyCommands(r.commands ?? [], handle)) publish(true); }).catch(() => undefined);
+    if (draining || !s?.ready || s.starting || s.reconciling) return;
+    draining = true;
+    void ask<{ commands?: unknown[] }>('watchDrain', {}, 10_000).then((r) => { if (applyCommands(r.commands ?? [], handle)) publish(true); }).catch(() => undefined)
+      .finally(() => { draining = false; markCaughtUp(); });
   };
   // The app can also hand commands straight in (MainActivity.applyWatch): a page out of sight is frozen by the browser
   // after about a minute (no timers or messages, so no `drain`), but this still runs, and the change is in the diary on
@@ -241,12 +265,15 @@ export function installWatchSync() {
     return commands.map((c) => (c as { id?: unknown })?.id).filter((id): id is string => typeof id === 'string');
   };
   const retry = setInterval(drain, 10_000);
+  // Until the first take after MFD opens: every half second, so it happens as soon as the diary is ready.
+  const soon = setInterval(() => { if (caughtUp) clearInterval(soon); else drain(); }, 500);
   publish(); drain();
-  const offStore = subscribe(() => publish());
+  // The moment the diary has loaded after MFD opens, take what the watch sent meanwhile (not at the next retry).
+  const offStore = subscribe(() => { publish(); if (!caughtUp) drain(); });
   const offNative = onNative((e) => { if (e.event === 'watchPending') drain(); });
   const visible = () => { if (!document.hidden) { drain(); publish(); } };
   document.addEventListener('visibilitychange', visible);
-  return () => { offStore(); offNative(); document.removeEventListener('visibilitychange', visible); clearTimeout(timer); clearInterval(retry); delete (window as unknown as { mfdWatchApply?: unknown }).mfdWatchApply; };
+  return () => { offStore(); offNative(); document.removeEventListener('visibilitychange', visible); clearTimeout(timer); clearInterval(retry); clearInterval(soon); delete (window as unknown as { mfdWatchApply?: unknown }).mfdWatchApply; };
 }
 
 /** The watch's live heart rate during a workout (Android app 2.0+), or null when none arrived in the last 20 s. */
