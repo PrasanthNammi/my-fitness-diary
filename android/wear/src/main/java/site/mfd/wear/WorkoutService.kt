@@ -89,6 +89,9 @@ class WorkoutService : LifecycleService() {
     private val boot = Instant.ofEpochMilli(System.currentTimeMillis() - SystemClock.elapsedRealtime())
 
     private val callback = object : ExerciseUpdateCallback {
+        // AUTO_END_SUPERSEDED is how Health Services says another app took the sensor ("Take back"); lint flags the
+        // constant as library-internal, but it is the documented end reason and the only signal for this.
+        @android.annotation.SuppressLint("WrongConstant", "RestrictedApi")
         override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
             // Only one app records a workout at a time: whoever starts last wins, the other is ended as "superseded".
             val st = update.exerciseStateInfo
