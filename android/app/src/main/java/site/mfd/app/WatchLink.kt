@@ -88,6 +88,19 @@ object WatchLink {
     @Synchronized fun waiting(ctx: Context): Int =
         try { JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(QUEUE, "[]")).length() } catch (e: Exception) { 0 }
 
+    /** The queued commands, oldest first, left in the queue (MainActivity.applyWatch removes the ones taken). */
+    @Synchronized fun peek(ctx: Context): JSONArray =
+        try { JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(QUEUE, "[]")) } catch (e: Exception) { JSONArray() }
+
+    /** Removes the commands the page took. */
+    @Synchronized fun remove(ctx: Context, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val list = peek(ctx); val kept = JSONArray()
+        for (i in 0 until list.length()) list.optJSONObject(i)?.let { if (it.optString("id") !in ids) kept.put(it) }
+        prefs.edit { if (kept.length() == 0) remove(QUEUE) else putString(QUEUE, kept.toString()) }
+    }
+
     /** Hands every queued command to the page, oldest first, and empties the queue. */
     @Synchronized fun drain(ctx: Context): JSONArray {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -117,6 +130,7 @@ class WatchListener : WearableListenerService() {
         if (MainActivity.pageRunning()) {
             getSystemService(android.os.PowerManager::class.java).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "mfd:watch").acquire(15_000)
             MainActivity.sendToOpenPage(JSONObject().put("event", "watchPending"))
+            MainActivity.applyWatch() // also when the browser has frozen the page out of sight
         } else if (command.optString("type").startsWith("start")) Notify.watchWorkout(this)
         else WorkoutService.refresh(this)
     }

@@ -231,13 +231,22 @@ export function installWatchSync() {
     if (!s?.ready || s.starting || s.reconciling) return;
     void ask<{ commands?: unknown[] }>('watchDrain', {}, 10_000).then((r) => { if (applyCommands(r.commands ?? [], handle)) publish(true); }).catch(() => undefined);
   };
+  // The app can also hand commands straight in (MainActivity.applyWatch): a page out of sight is frozen by the browser
+  // after about a minute (no timers or messages, so no `drain`), but this still runs, and the change is in the diary on
+  // this phone at once (the cloud follows when the page wakes). Returns the ids taken, or null when not ready yet.
+  (window as unknown as { mfdWatchApply?: (c: unknown[]) => string[] | null }).mfdWatchApply = (commands) => {
+    const s = engine()?.peek();
+    if (!Array.isArray(commands) || !s?.ready || s.starting || s.reconciling) return null;
+    if (applyCommands(commands, handle)) publish(true);
+    return commands.map((c) => (c as { id?: unknown })?.id).filter((id): id is string => typeof id === 'string');
+  };
   const retry = setInterval(drain, 10_000);
   publish(); drain();
   const offStore = subscribe(() => publish());
   const offNative = onNative((e) => { if (e.event === 'watchPending') drain(); });
   const visible = () => { if (!document.hidden) { drain(); publish(); } };
   document.addEventListener('visibilitychange', visible);
-  return () => { offStore(); offNative(); document.removeEventListener('visibilitychange', visible); clearTimeout(timer); clearInterval(retry); };
+  return () => { offStore(); offNative(); document.removeEventListener('visibilitychange', visible); clearTimeout(timer); clearInterval(retry); delete (window as unknown as { mfdWatchApply?: unknown }).mfdWatchApply; };
 }
 
 /** The watch's live heart rate during a workout (Android app 2.0+), or null when none arrived in the last 20 s. */

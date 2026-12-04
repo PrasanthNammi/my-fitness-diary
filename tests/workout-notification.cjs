@@ -27,4 +27,11 @@ assert.match(svc,/startForeground\(this, RestTimer\.NOTIFICATION_ID/,'one notifi
 assert.match(rest,/if \(WorkoutService\.refresh\(ctx\)\) return/,'a rest during a workout shows in its notification');
 assert.match(link,/PARTIAL_WAKE_LOCK[\s\S]{0,120}watchPending/,'the phone stays awake while the page applies a watch set');
 assert.match(main,/"workout" -> WorkoutNote\.update/);
+// Out of sight the browser freezes the page: the app hands watch commands straight in, and keeps its process important.
+assert.match(main,/evaluateJavascript\("window\.mfdWatchApply/,'watch sets handed into a frozen page');
+assert.match(main,/setRendererPriorityPolicy\(WebView\.RENDERER_PRIORITY_IMPORTANT, false\)/,'page process not frozen by Android');
+assert.match(main,/if \(!WorkoutService\.isRunning\(\)\) web\.onPause\(\)/,'not paused during a workout');
+assert.match(link,/MainActivity\.applyWatch\(\)/);
+const watchTs=fs.readFileSync('frontend/lib/watch.ts','utf8');
+assert.match(watchTs,/mfdWatchApply = \(commands\) =>/);
 console.log('PASS workout notification: name, next exercise and set, sets done; foreground service keeps MFD running for watch sets');
