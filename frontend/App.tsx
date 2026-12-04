@@ -7,8 +7,8 @@ import {setWeekStartDay} from './domain/week';
 import { RestBar } from './components/RestBar';
 import { installHealthWrites, syncHealth } from './lib/health';
 import { installWatchSync } from './lib/watch';
-import { moveOldDistanceUnits } from './lib/distanceUnits';
 import { installWorkoutNotification } from './lib/workoutNotification';
+import { forgetOldDistanceUnits } from './lib/distanceUnits';
 import { AiAddedNotice } from './components/AiAddedNotice';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Dumbbell, Sparkles, Sun, TrendingUp, Utensils, ChevronUp } from 'lucide-react';
@@ -141,8 +141,8 @@ export function App() {
   setWeekStartDay(useDB((d) => d.settings.weekStart));
   useEffect(() => installSyncWake(), []);
   useEffect(() => installWatchSync(), []);
-  useEffect(() => moveOldDistanceUnits(), []);
   useEffect(() => installWorkoutNotification(), []);
+  useEffect(() => forgetOldDistanceUnits(), []);
   // Android app 2.0: saves workouts and food to Health Connect when turned on (Settings → Health & devices).
   useEffect(() => installHealthWrites(), []);
   // Android app: refresh sleep and steps from Health Connect on opening MFD (at most every 10 minutes).

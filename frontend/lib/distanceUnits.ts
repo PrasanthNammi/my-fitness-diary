@@ -1,55 +1,22 @@
-// The person's m / km choice per exercise (only the ones they switched), kept in the diary so every phone and the
-// website show the same (DB.distanceUnits, stored as mfdDistanceUnits). The default comes from the exercise name
-// (domain/distance.ts). Until Dec 2026 the choice was kept on the device only: it moves into the diary once.
+// Which distance unit an exercise shows in: the one chosen for it in that workout or routine (ExerciseBlock.distanceUnit,
+// from its column heading), else the default for its name (domain/distance.ts). Charts and records use the default.
 import { defaultDistanceUnit, fmtDistance, type DistanceUnit } from '../domain/distance';
 import { exercises } from '../data/repositories';
-import { getDB, subscribe, update, useDB } from '../data/store';
-
-const OLD_KEY = 'mfd.distanceUnits';
 
 type Ex = { name?: string | null; tracking?: string | null } | null | undefined;
-const chosen = (units: Record<string, DistanceUnit>, exerciseId: string | null | undefined, ex: Ex): DistanceUnit =>
-  (exerciseId && units[exerciseId]) || defaultDistanceUnit(ex?.name, ex?.tracking);
 
-export const distanceUnitOf = (exerciseId: string | null | undefined, ex: Ex): DistanceUnit => chosen(getDB().distanceUnits, exerciseId, ex);
+/** The default for an exercise: metres for short-distance ones (lunges, carries, sleds…), km otherwise. */
+export const defaultUnitOf = (exerciseId: string | null | undefined, ex?: Ex): DistanceUnit => {
+  const e = ex ?? (exerciseId ? exercises.byId(exerciseId) : null);
+  return defaultDistanceUnit(e?.name, e?.tracking);
+};
 
-export function setDistanceUnit(exerciseId: string, ex: Ex, u: DistanceUnit) {
-  update((d) => {
-    const next = { ...d.distanceUnits };
-    if (u === defaultDistanceUnit(ex?.name, ex?.tracking)) delete next[exerciseId]; else next[exerciseId] = u;
-    d.distanceUnits = next;
-  });
-}
+/** The unit for an exercise in a workout or routine. */
+export const blockDistanceUnit = (b: { exerciseId: string; distanceUnit?: DistanceUnit }, ex?: Ex): DistanceUnit =>
+  b.distanceUnit ?? defaultUnitOf(b.exerciseId, ex);
 
-/** Re-renders when any choice changes. */
-export function useDistanceUnit(exerciseId: string | null | undefined, ex: Ex): DistanceUnit {
-  return useDB((d) => chosen(d.distanceUnits, exerciseId, ex));
-}
+/** "40 m" / "5.2 km" / "100 ft": `unit` when the workout or routine chose one, else the exercise's default. */
+export const distanceText = (km: number, exerciseId: string | null | undefined, unit?: DistanceUnit) => fmtDistance(km, unit ?? defaultUnitOf(exerciseId));
 
-/** "40 m" / "5.2 km" for a distance of this exercise (name looked up for the default). */
-export const distanceText = (km: number, exerciseId: string | null | undefined) =>
-  fmtDistance(km, distanceUnitOf(exerciseId, exerciseId ? exercises.byId(exerciseId) : null));
-
-/** Choices saved on this device (until Dec 2026) move into the diary once it is loaded (the diary's own choice wins). */
-export function moveOldDistanceUnits(): () => void {
-  let old: Record<string, DistanceUnit> = {};
-  try { old = JSON.parse(localStorage.getItem(OLD_KEY) || '{}') || {}; } catch { /* nothing to move */ }
-  if (!old || typeof old !== 'object' || !Object.keys(old).length) { try { localStorage.removeItem(OLD_KEY); } catch { /* fine */ } return () => undefined; }
-  let off = () => undefined as void, done = false;
-  const tryMove = () => {
-    if (done || !getDB().signedIn) return;
-    done = true; // also stops the store's own notification below from moving again
-    try {
-      update((d) => {
-        const next = { ...d.distanceUnits };
-        for (const [k, u] of Object.entries(old)) if (!(k in next) && (u === 'm' || u === 'km')) next[k] = u;
-        d.distanceUnits = next;
-      });
-      localStorage.removeItem(OLD_KEY);
-      off();
-    } catch { done = false; /* not loaded yet: next change */ }
-  };
-  off = subscribe(tryMove);
-  tryMove();
-  return () => off();
-}
+/** Choices kept on this phone by the version of 2 Dec 2026 (one per exercise for every workout): no longer used. */
+export function forgetOldDistanceUnits() { try { localStorage.removeItem('mfd.distanceUnits'); } catch { /* nothing kept */ } }

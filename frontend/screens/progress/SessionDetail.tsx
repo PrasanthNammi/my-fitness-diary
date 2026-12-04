@@ -79,7 +79,7 @@ export function SessionDetail({ id }: { id: string }) {
                         if (f === 'weightKg') return `${fmtNum(kgTo(v, unit), 2)} ${unit}`;
                         if (f === 'reps') return `${v} reps`;
                         if (f === 'timeSec') return mss(v);
-                        return distanceText(v, b.exerciseId);
+                        return distanceText(v, b.exerciseId, b.distanceUnit);
                       })
                       .filter(Boolean)
                       .join(b.tracking === 'weight_reps' ? ' × ' : ' · ')}

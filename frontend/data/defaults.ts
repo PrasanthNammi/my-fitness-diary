@@ -29,6 +29,5 @@ export const emptyDB = (): DB => ({
   coachThread: [],
   selectedDate: null,
   cycle: { settings: null, days: [], meds: [], doses: [], labs: [], conditions: [] },
-  distanceUnits: {},
 });
 

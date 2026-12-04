@@ -33,8 +33,6 @@ export interface DB {
   aiChanges: AiChange[];
   /** Cycle & Health (optional, private): kept exactly as the diary stores it. */
   cycle: CycleData;
-  /** The person's m / km choice for exercises they switched (exercise id → unit); the rest follow the name. */
-  distanceUnits: Record<string, 'm' | 'km'>;
 }
 
 

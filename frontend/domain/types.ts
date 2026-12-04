@@ -98,6 +98,8 @@ export interface ExerciseBlock {
   note: string;
   supersetId: string | null;
   sets: SetEntry[];
+  /** The distance unit chosen for this exercise in this workout or routine; none: the default for its name. */
+  distanceUnit?: import('./distance').DistanceUnit;
 }
 
 export interface Folder {

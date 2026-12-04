@@ -1,4 +1,4 @@
-import { useDistanceUnit } from '../../lib/distanceUnits';
+import { defaultUnitOf } from '../../lib/distanceUnits';
 import { fmtDistance, kmTo } from '../../domain/distance';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -48,7 +48,7 @@ export function ExercisePage({exercise,onClose}:{exercise:Exercise;onClose:()=>v
  const metrics:Metric[]=[...(fields.includes('weightKg')&&ex.tracking!=='assisted_bodyweight'?['weight'] as Metric[]:[]),...(fields.includes('reps')?['reps'] as Metric[]:[]),...(['weight_reps','weighted_bodyweight'].includes(ex.tracking)?['volume','estimate'] as Metric[]:[]),...(fields.includes('timeSec')?['time'] as Metric[]:[]),...(fields.includes('distanceKm')?['distance'] as Metric[]:[]),...(fields.includes('floors')?['floors'] as Metric[]:[]),...(fields.includes('steps')?['steps'] as Metric[]:[])];
  const selected=metrics.includes(metric)?metric:metrics[0]||'reps';
  const chartInfo=chartDescriptions[selected];
- const dist=useDistanceUnit(ex.id,ex);
+ const dist=defaultUnitOf(ex.id,ex);
  const display=(v:number,m:Metric)=>['weight','volume','estimate'].includes(m)?kgTo(v,unit):m==='distance'?kmTo(v,dist):v;
  const raw=useMemo(()=>sessions.flatMap(({workout,blocks})=>{const values=blocks.flatMap(b=>b.sets.map(s=>setMetrics(b,s)[selected]).filter((v):v is number=>v!=null));if(!values.length)return [];return [{x:workout.startedAt,y:display(selected==='volume'?values.reduce((a,b)=>a+b,0):Math.max(...values),selected)}]}),[sessions,selected,unit,dist]);
  // Times of two minutes or more (runs, rows, long holds) read better in minutes than as "3,760 s".
