@@ -1,5 +1,6 @@
-// Tapping a set-table heading: one line on what the column is. The distance heading also picks the unit for this
-// exercise in this workout or routine (Default follows the exercise; a routine's choice carries into its workouts).
+// Tapping a set-table heading: one line on what the column is. The weight and distance headings also pick the unit
+// for this exercise in this workout or routine (Default follows the setting or the exercise; a routine's choice
+// carries into its workouts).
 import { Check } from 'lucide-react';
 import { Sheet } from '../../components/ui';
 import { DISTANCE_NAME, DISTANCE_UNITS, type DistanceUnit } from '../../domain/distance';
@@ -25,15 +26,29 @@ export function columnInfo(c: Column, tracking: TrackingMode): string {
   }
 }
 
-export function ColumnSheet({ column, tracking, onClose, unit, defaultUnit, onUnit }: {
+export function ColumnSheet({ column, tracking, onClose, unit, defaultUnit, onUnit, weight, defaultWeight, onWeight }: {
   column: Column | null; tracking: TrackingMode; onClose: () => void;
   /** The distance column: the unit chosen here (undefined: Default) and the exercise's default. */
   unit?: DistanceUnit; defaultUnit: DistanceUnit; onUnit: (u: DistanceUnit | undefined) => void;
+  /** The weight column: the same, with the person's setting as Default. */
+  weight?: 'kg' | 'lb'; defaultWeight: 'kg' | 'lb'; onWeight: (u: 'kg' | 'lb' | undefined) => void;
 }) {
   const pick = (u: DistanceUnit | undefined) => { onUnit(u); onClose(); };
+  const pickWeight = (u: 'kg' | 'lb' | undefined) => { onWeight(u); onClose(); };
   return (
     <Sheet open={column !== null} onClose={onClose} title={column ? TITLE[column] : ''}>
       {column && <p className="muted col-info">{columnInfo(column, tracking)}</p>}
+      {column === 'weightKg' && (
+        <div className="option-list" role="radiogroup" aria-label="Weight unit">
+          {([undefined, 'kg', 'lb'] as const).map((u) => (
+            <button key={u ?? 'default'} role="radio" aria-checked={u === weight} className="option" onClick={() => pickWeight(u)}>
+              <span className="strong">{u ? u : `Default (${defaultWeight})`}</span>
+              <span className="muted small grow-end">{u === 'kg' ? 'kilograms' : u === 'lb' ? 'pounds' : ''}</span>
+              {u === weight && <Check className="check" />}
+            </button>
+          ))}
+        </div>
+      )}
       {column === 'distanceKm' && (
         <div className="option-list" role="radiogroup" aria-label="Distance unit">
           {[undefined, ...DISTANCE_UNITS].map((u) => (

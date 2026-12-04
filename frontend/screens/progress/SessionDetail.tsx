@@ -76,7 +76,7 @@ export function SessionDetail({ id }: { id: string }) {
                       .map((f) => {
                         const v = s[f];
                         if (v == null) return null;
-                        if (f === 'weightKg') return `${fmtNum(kgTo(v, unit), 2)} ${unit}`;
+                        if (f === 'weightKg') { const u = b.weightUnit ?? unit; return `${fmtNum(kgTo(v, u), 2)} ${u}`; }
                         if (f === 'reps') return `${v} reps`;
                         if (f === 'timeSec') return mss(v);
                         return distanceText(v, b.exerciseId, b.distanceUnit);

@@ -35,4 +35,9 @@ assert.equal(read(saved).routines[0].exercises[0].distanceUnit,'ft','saved and r
 db.routines[0].exercises[0].distanceUnit=undefined;
 saved=JSON.parse(JSON.stringify(C.fromDB(db,raw,new Set(['routines']))));
 assert.equal(read(saved).routines[0].exercises[0].distanceUnit,undefined,'back to Default');
-console.log('PASS distance units: m, km, ft, yd, mi round-trip at 0.1 m; chosen per exercise in a workout or routine and kept');
+// Weight unit per exercise too (kg / lb, like the distance one; none: the person's setting).
+db=read(raw);db.routines[0].exercises[0].weightUnit='lb';
+saved=JSON.parse(JSON.stringify(C.fromDB(db,raw,new Set(['routines']))));
+assert.equal(read(saved).routines[0].exercises[0].weightUnit,'lb','weight unit kept');
+assert.equal(read({...raw,routines:[{...raw.routines[0],exercises:[{...raw.routines[0].exercises[0],setDetails:[set(1,{mfdWeightUnit:'stone'})]}]}]}).routines[0].exercises[0].weightUnit,undefined,'only kg or lb');
+console.log('PASS distance units: m, km, ft, yd, mi round-trip at 0.1 m; chosen per exercise in a workout or routine and kept; kg/lb per exercise too');

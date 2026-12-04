@@ -42,7 +42,7 @@ export function RoutineOverview({ routineId }: { routineId: string }) {
   const trend=useMemo(()=>routineTrend(sessions),[sessions]);
   const latest=useMemo(()=>new Map(routine?.exercises.map(b=>[b.exerciseId,lastExerciseSession(b.exerciseId,history)])),[routine,history]);
   const date=(value:number)=>new Date(value).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
-  const summary=(b:ExerciseBlock,s:SetEntry)=>trackingFields(b.tracking).map(f=>s[f]==null?'–':f==='weightKg'?`${fmtNum(kgTo(s[f]!,unit),2)} ${weightHeading(b.tracking,unit)}`:f==='timeSec'?mss(s[f]!):f==='distanceKm'?distanceText(s[f]!,b.exerciseId,b.distanceUnit):String(s[f])).join(' × ');
+  const summary=(b:ExerciseBlock,s:SetEntry)=>trackingFields(b.tracking).map(f=>s[f]==null?'–':f==='weightKg'?`${fmtNum(kgTo(s[f]!,b.weightUnit??unit),2)} ${weightHeading(b.tracking,b.weightUnit??unit)}`:f==='timeSec'?mss(s[f]!):f==='distanceKm'?distanceText(s[f]!,b.exerciseId,b.distanceUnit):String(s[f])).join(' × ');
   if(!routine)return <><TopBar title="Routine" back="/training"/><div className="screen"><Empty icon={Dumbbell} title="Routine not found"/></div></>;
   const last=sessions.at(-1);
   return <>
