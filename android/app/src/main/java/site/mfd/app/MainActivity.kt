@@ -389,7 +389,8 @@ class MainActivity : ComponentActivity() {
                 val asked = try { WatchLink.open(this@MainActivity) } catch (e: Exception) { 0 }
                 answer(JSONObject().put("asked", asked))
             }
-            "watchDrain" -> answer(JSONObject().put("commands", WatchLink.drain(applicationContext)))
+            "watchDrain" -> { answer(JSONObject().put("commands", WatchLink.drain(applicationContext))); WorkoutService.refresh(applicationContext) }
+            "workout" -> WorkoutNote.update(applicationContext, m)
             "save" -> {
                 val name = m.optString("name").takeIf { SAVE_NAME.matches(it) } ?: return
                 val bytes = if (m.has("base64")) try { android.util.Base64.decode(m.optString("base64"), android.util.Base64.DEFAULT) } catch (e: IllegalArgumentException) { return }
@@ -531,6 +532,9 @@ class MainActivity : ComponentActivity() {
         private var onScreen: MainActivity? = null
         /** The open MFD window, on screen or in the background (its page still runs). */
         private var alive: MainActivity? = null
+
+        /** MFD's page is running (on screen or in the background). */
+        fun pageRunning() = alive?.page != null
 
         /** To the page while MFD is open at all (also in the background); false when it isn't running. */
         fun sendToOpenPage(event: JSONObject): Boolean {

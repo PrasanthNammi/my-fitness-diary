@@ -51,12 +51,16 @@ object Notify {
     private fun skipped(ctx: Context) = (prefs(ctx).getString("skipped", "") ?: "").split('\n').filter { it.isNotEmpty() }
     private fun markSkipped(ctx: Context, id: String) = prefs(ctx).edit { putString("skipped", (skipped(ctx) + id).takeLast(20).joinToString("\n")) }
 
-    private fun channels(ctx: Context) {
+    fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.deleteNotificationChannel("rest_over") // before 2.0: vibrated through the channel, which silent modes switch off
         nm.deleteNotificationChannel("friends") // before 2.0: no vibration
         nm.createNotificationChannels(listOf(
             // Default importance (not low) so it shows on the lock screen; it never makes a sound.
+            // Low: no sound or pop-up, just there (the rest timer replaces it while a rest runs).
+            NotificationChannel(WorkoutNote.CHANNEL, "Workout in progress", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "The running workout: time, the next set, sets done"; setShowBadge(false)
+            },
             NotificationChannel(CH_RESTING, "Rest timer", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "The running rest countdown"; setShowBadge(false); setSound(null, null); enableVibration(false)
             },
@@ -169,9 +173,9 @@ object Notify {
 
     fun cancel(ctx: Context) {
         remember(ctx, null)
-        RestTimer.stop(ctx)
+        RestTimer.stop(ctx) // during a workout this draws the workout again in the same notification
         NotificationManagerCompat.from(ctx).cancel(REST_TAG, 1)
-        NotificationManagerCompat.from(ctx).cancel(RestTimer.NOTIFICATION_ID)
+        if (!WorkoutService.isRunning()) NotificationManagerCompat.from(ctx).cancel(RestTimer.NOTIFICATION_ID)
     }
 
     /** A workout started on the watch while MFD wasn't running: one tap opens it on the phone too. */

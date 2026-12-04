@@ -184,6 +184,7 @@ object RestTimer {
         val am = ctx.getSystemService(AlarmManager::class.java)
         if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, rest.ends, alarm(ctx))
         else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, rest.ends, alarm(ctx))
+        if (WorkoutService.refresh(ctx)) return // during a workout its notification shows the rest
         try { ctx.startForegroundService(Intent(ctx, RestService::class.java)) }
         catch (e: Exception) { Notify.postRest(ctx, build(ctx, rest)) } // started from the background: still shown, the alarm still ends it
     }
@@ -191,6 +192,7 @@ object RestTimer {
     fun stop(ctx: Context) {
         ctx.getSystemService(AlarmManager::class.java).cancel(alarm(ctx))
         ctx.stopService(Intent(ctx, RestService::class.java))
+        WorkoutService.refresh(ctx)
     }
 
     /** The rest's end: "Rest over" (once; it vibrates). */

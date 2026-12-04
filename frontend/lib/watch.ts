@@ -218,22 +218,22 @@ let last = '', timer: ReturnType<typeof setTimeout> | undefined;
 /** Starts publishing to the watch and taking its commands (Android app 2.0+ only). Returns the stop function. */
 export function installWatchSync() {
   if (!watchSupported()) return () => undefined;
-  const publish = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const json = JSON.stringify(snapshot(getDB(), exercises, appliedIds()));
-      if (json !== last) { last = json; tell('watchState', { json }); }
-    }, 500);
+  const send = () => {
+    const json = JSON.stringify(snapshot(getDB(), exercises, appliedIds()));
+    if (json !== last) { last = json; tell('watchState', { json }); }
   };
+  // Changes on the phone: once they settle. Watch commands just applied: at once, so the watch stops showing them
+  // as waiting (in the background, where timers may be slowed, too).
+  const publish = (now = false) => { clearTimeout(timer); if (now) send(); else timer = setTimeout(send, 500); };
   // Taking commands empties the phone app's queue, so only into a fully loaded diary (else they wait there).
   const drain = () => {
     const s = engine()?.peek();
     if (!s?.ready || s.starting || s.reconciling) return;
-    void ask<{ commands?: unknown[] }>('watchDrain', {}, 10_000).then((r) => { if (applyCommands(r.commands ?? [], handle)) publish(); }).catch(() => undefined);
+    void ask<{ commands?: unknown[] }>('watchDrain', {}, 10_000).then((r) => { if (applyCommands(r.commands ?? [], handle)) publish(true); }).catch(() => undefined);
   };
   const retry = setInterval(drain, 10_000);
   publish(); drain();
-  const offStore = subscribe(publish);
+  const offStore = subscribe(() => publish());
   const offNative = onNative((e) => { if (e.event === 'watchPending') drain(); });
   const visible = () => { if (!document.hidden) { drain(); publish(); } };
   document.addEventListener('visibilitychange', visible);
